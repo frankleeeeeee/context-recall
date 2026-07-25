@@ -18,12 +18,23 @@ export async function ensureMcpDashboardAttached(workspaceRoot) {
     if (bootstrapJs) {
         try {
             const mod = await import(pathToFileURL(bootstrapJs).href);
-            await mod.bootstrapContoriumRuntime(resolved, 'mcp', { skipInitialSync: true });
-            return;
+            const result = await mod.bootstrapContoriumRuntime(resolved, 'mcp', { skipInitialSync: true });
+            const daemonJs = resolveCliDistModule('dashboard/daemon.js');
+            if (daemonJs) {
+                const daemon = await import(pathToFileURL(daemonJs).href);
+                if (await daemon.isDashboardWorkerRunning(resolved)) {
+                    console.error(`[contorium-mcp] dashboard ${result?.mode ?? 'attached'} (worker running)`);
+                    return;
+                }
+            }
+            console.error('[contorium-mcp] bootstrap finished but dashboard worker not running — fallback spawn');
         }
         catch (err) {
             console.error('[contorium-mcp] in-process bootstrap failed:', err instanceof Error ? err.message : err);
         }
+    }
+    else {
+        console.error('[contorium-mcp] CLI dist not found — using fallback attach (set CONTORIUM_CLI_PATH if needed)');
     }
     await attachDashboardFallback(resolved);
 }

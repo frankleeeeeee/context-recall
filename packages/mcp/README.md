@@ -1,115 +1,90 @@
 # @contorium/mcp
 
-**MCP Runtime Adapter for Contorium Project Intelligence**
+**MCP bridge to Contorium Project Intelligence**
 
 > Git remembers what changed.  
 > Contorium remembers why.
 
-A Model Context Protocol (MCP) runtime that connects AI coding agents to Contorium’s **Project Intelligence Layer (PIL)**.
+A [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) runtime that connects AI coding agents to Contorium’s **Project Intelligence Layer**.
 
-It enables AI tools like:
-
-- Claude Code
-- OpenAI Codex
-- Cursor
-- Gemini CLI
-- VS Code MCP
-- Any MCP-compatible runtime
-
-to access structured project intelligence — not only the code, but also:
+It lets tools like Claude Code, Codex, Cursor, Gemini CLI, and VS Code MCP access structured project intelligence — not only the code, but also:
 
 - Why architectural decisions were made
 - What assumptions they depend on
 - How the project evolved
 - Which decisions are still valid
 
----
-
-## Core Purpose
-
-Contorium MCP is not an agent.
-
-It is a **bridge between AI tools and project intelligence**.
-
-It provides:
-
-- **Inspect** → read project intelligence
-- **Capture** → write structured memory
-- **Transfer** → move intelligence across sessions
+**Not chat memory. Not prompts. Project intelligence — over MCP.**
 
 ---
 
-## Design Principle
+## What this package is
 
-> MCP does NOT execute tasks  
-> MCP does NOT make decisions
+Contorium MCP is **not** an agent.
+
+It is the **transport layer** between AI hosts and local project intelligence:
+
+```text
+AI Host (Claude / Codex / Cursor / …)
+        ↓
+   @contorium/mcp
+        ↓
+   @contora/state-core (PIL + CIL)
+        ↓
+   .contora/  (local project intelligence)
+```
+
+Shared with the IDE extension and CLI — one store, three adapters.
+
+---
+
+## Design principles
+
+> MCP does **not** execute coding tasks.  
+> MCP does **not** decide what to build.
 
 It only:
 
 - exposes project intelligence
-- synchronizes state
-- enables continuity
+- synchronizes workspace state
+- enables continuity across sessions and tools
+
+**Memory is a capability. Project Intelligence is the goal.**
+
+CIL (Cognitive Interaction Layer) is the interaction mechanism under the hood — not the product brand.
 
 ---
 
-## Architecture Overview
+## Project Intelligence model
 
-```text
-AI Host (Claude / Codex / Cursor)
-        ↓
-   MCP Runtime (@contorium/mcp)
-        ↓
-   @contora/state-core (CIL + PIL Engine)
-        ↓
-   .contora/ (Local Project Intelligence Store)
-```
+### Core
 
-Shared with IDE and CLI:
+| Object | Meaning |
+| ------ | ------- |
+| STATE | What exists now |
+| INTENT | Why the project exists / direction |
+| DECISION | What was chosen |
+| WHY | Reasoning behind decisions |
 
-```text
-@contora/state-core
+### Extended
 
-.contora/
-```
+| Dimension | Meaning |
+| --------- | ------- |
+| TIMELINE | How the project evolved |
+| IMPACT | Dependency / blast relationships |
+| CONFIDENCE | Reliability signals |
+| PROVENANCE | Origin of knowledge |
+| EVOLUTION | Structural change chains |
 
----
-
-## Project Intelligence Model (PIL)
-
-Contorium MCP operates on a structured intelligence model.
-
-### Core Layer
-
-| Intelligence | Description               |
-| ------------ | ------------------------- |
-| STATE        | Current project state     |
-| INTENT       | Project goals             |
-| DECISION     | Architecture decisions    |
-| WHY          | Reasoning behind decisions |
-
-### Extended Layer
-
-| Intelligence | Description            |
-| ------------ | ---------------------- |
-| TIMELINE     | Evolution over time    |
-| IMPACT       | Dependency relationships |
-| CONFIDENCE   | Reliability scoring    |
-| PROVENANCE   | Origin tracking        |
-| EVOLUTION    | Structural changes     |
-
-PIL does not reason.
-
-It preserves structured project intelligence.
+PIL preserves structured intelligence. It does not invent project decisions.
 
 ---
 
-## Core Capabilities
-
-Contorium MCP is built around three capabilities.
+## Capabilities
 
 ### 1. Capture
 
-Persist structured project memory.
+Write structured project intelligence:
 
 ```text
 capture_focus
@@ -117,148 +92,84 @@ capture_note
 capture_decision
 ```
 
-Records:
+### 2. Inspect / Ask
 
-- decisions
-- events
-- project state
-- reasoning
-- assumptions
-
-### 2. Understand (Inspect + CIL)
-
-Read-only intelligence for AI agents:
+Read structured facts:
 
 ```text
-inspect_state
-inspect_intent
-inspect_decision
-inspect_why
-inspect_timeline
-inspect_impact
-inspect_health
-inspect_graph
-inspect_provenance
+inspect_state · inspect_intent · inspect_decision · inspect_why
+inspect_timeline · inspect_impact · inspect_health · inspect_graph
 ```
 
-Natural-language and exploration tools (via CIL):
+Natural-language and exploration (via CIL kernel):
 
 ```text
 ask_project
 get_next_actions
 get_project_history
-get_decision_graph
-get_cognitive_health
 get_knowledge_health
 get_review_queue
-set_decision_lifecycle_meta
-get_project_essence
-get_snapshot
 get_entity_knowledge
+get_snapshot
 ```
-
-> MCP = access layer  
-> CIL = cognition layer
-
-CIL answers:
-
-- What happened?
-- Why was this done?
-- What is this project?
-- What should be reviewed?
-- Is this decision still valid?
-
-CIL does not execute tasks.
-
-It explains and explores.
 
 ### 3. Validate (Knowledge Lifecycle)
 
-Understand whether old decisions still make sense.
-
-Contorium tracks:
+Track whether decisions still hold:
 
 ```text
-Change
-  ↓
-Assumption
-  ↓
-Impact
-  ↓
-Decision Validity
+Change → Assumption → Impact → Decision Validity
 ```
-
-Decision lifecycle:
-
-```text
-VALID
-  ↓
-WARNING
-  ↓
-DECAYING
-  ↓
-SUSPECTED_INVALID
-  ↓
-NEEDS_REVALIDATION
-  ↓
-INVALIDATED
-```
-
-Same lifecycle engine as CLI and IDE — not a separate store.
 
 | Tool | Purpose |
 | ---- | ------- |
-| `get_knowledge_health` | Project knowledge health + per-decision trust |
-| `get_review_queue` | Stale, expired, conflict, and **invalidation triggers** |
-| `set_decision_lifecycle_meta` | Set owner, verification, expiry (tracks owner changes) |
-| `ask_project` | Decision questions include **validity**, **why**, and **suggested action** |
+| `get_knowledge_health` | Knowledge health + per-decision trust |
+| `get_review_queue` | Stale / conflict / invalidation queue |
+| `set_decision_lifecycle_meta` | Owner, verification, expiry |
+| `ask_project` | Validity-aware answers |
 
-CLI equivalents: `contorium lifecycle` · `contorium review` · `contorium lifecycle owner|verify`
+CLI: `contorium lifecycle` · `contorium review`
 
----
+### 4. Transfer
 
-## Transfer
+Export intelligence into the current AI chat:
 
-Move project intelligence across AI sessions.
-
-| Tool | Purpose | Size |
-| ---- | ------- | ---- |
-| `transfer_project` | **preferred** unified export (`mode`) | depends on mode |
-| `transfer_context` | legacy alias → context | ~300–800 tokens |
-| `transfer_handoff` | legacy alias → handoff | ~100–300 tokens |
-| `transfer_intelligence` | legacy alias → intelligence | ~8000 tokens |
+| Tool | Purpose |
+| ---- | ------- |
+| `transfer_project` | **Preferred** unified export (`mode`: context \| intelligence \| story \| essence \| handoff) |
+| `transfer_context` | Legacy alias → context (~300–800 tokens) |
+| `transfer_handoff` | Legacy alias → handoff |
+| `transfer_intelligence` | Legacy alias → full export |
 
 ---
 
-## Typical AI Agent Flow
+## Typical agent flow
 
 ```text
-1. get_handoff_injection_status  (new chat)
-2. ask_project / inspect_state · inspect_intent · inspect_decision
+1. get_handoff_injection_status   (new chat)
+2. ask_project / inspect_*
 3. perform work (external AI tool — not Contorium)
 4. capture_note / capture_decision
-5. transfer_project(mode=context)  (session handoff)
+5. transfer_project(mode=context)
 ```
 
 ---
 
 ## LLM tool selection (preferred)
 
-Hosts expose many tools (including legacy aliases). Agents should prefer this small set:
-
 | Intent | Call |
 | ------ | ---- |
 | Natural-language question | `ask_project` |
-| New-chat continuity | `get_handoff_injection_status` → confirm/skip |
-| Export into chat | `transfer_project` (`context` \| `intelligence` \| `story` \| `essence` \| `handoff`) |
+| New-chat continuity | `get_handoff_injection_status` → confirm / skip |
+| Export into chat | `transfer_project` |
 | Structured read | `inspect_state` · `inspect_intent` · `inspect_decision` · `inspect_why` · `inspect_health` |
-| Write memory | `capture_focus` · `capture_note` · `capture_decision` |
+| Write intelligence | `capture_focus` · `capture_note` · `capture_decision` |
 | Decision validity | `get_knowledge_health` · `get_review_queue` · `set_decision_lifecycle_meta` |
-| Recent / ranged history | `get_recent_events` (`limit`) · `get_project_history` (`range`) |
+| History | `get_recent_events` · `get_project_history` |
 
-Avoid unless the caller already depends on them: `get_project_*`, `transfer_context` / `transfer_intelligence` / `transfer_handoff`, `run_governance_cycle`, `ensure_control_ready`, legacy `get_intent_graph` (use `inspect_intent`).
+Avoid unless already in use: `get_project_*`, split `transfer_*` aliases, `run_governance_cycle`, `ensure_control_ready`, legacy `get_intent_graph` (prefer `inspect_intent`).
 
-**Slow tools (~2–3 min):** `derive_decision_provenance` and its aliases. Prefer `ask_project` / `get_decision_context` for ordinary questions; call at most one provenance cycle per turn. Full callability results: [`docs/MCP_TOOL_CALLABILITY.md`](../../docs/MCP_TOOL_CALLABILITY.md).
+**Slow tools (~2–3 min):** `derive_decision_provenance` and aliases — call at most once per turn. See [docs/MCP_TOOL_CALLABILITY.md](../../docs/MCP_TOOL_CALLABILITY.md).
 
 ```bash
 npm run test:mcp-tools:prefer   # preferred ~20
@@ -269,91 +180,26 @@ Server `instructions` (MCP handshake) repeat this routing for hosts that surface
 
 ---
 
-## MCP Runtime Contract
+## Runtime contract
 
-### Read Layer
-
-```text
-inspect_*
-```
-
-Provides deterministic access to:
-
-- state
-- intent
-- decisions
-- timeline
-- graph
-- health
-
-### Write Layer
-
-```text
-capture_*
-```
-
-Persists:
-
-- focus updates
-- notes
-- decision logs
-
-### Transfer Layer
-
-```text
-transfer_*
-```
-
-Exports structured intelligence for AI continuity.
+| Layer | Tools | Role |
+| ----- | ----- | ---- |
+| Read | `inspect_*` | Deterministic reads |
+| Write | `capture_*` | Persist focus / notes / decisions |
+| Transfer | `transfer_*` | Session continuity exports |
+| Ask | `ask_project` | NL over project intelligence |
 
 ---
 
-## Optional AI Layer
+## Optional AI layer
 
 Contorium works without LLMs.
 
-Optional AI improves:
+Optional AI improves explanation, story, essence, and suggested questions.
 
-- explanation
-- project story
-- project essence
-- DNA summary
-- suggested questions
+Facts stay rule-based. LLM is an interpreter — not the source of truth.
 
-### Important
-
-- LLM is NOT required
-- All core intelligence remains deterministic
-- LLM is only for interpretation
-
-AI is an interpreter.
-
-Not the source of truth.
-
----
-
-## Configuration
-
-### Workspace
-
-```text
-CONTORIUM_WORKSPACE=/your/project/root
-```
-
-### LLM Config (Optional)
-
-Stored in:
-
-```text
-.contora/config/llm.json
-```
-
-Used for:
-
-- explanation generation
-- narrative synthesis
-
-No secrets stored in repo (API keys are gitignored).
+Config: `.contora/config/llm.json` (never commit API keys).
 
 ---
 
@@ -369,17 +215,20 @@ npm install -g @contorium/mcp
 
 ```bash
 git clone https://github.com/ContoriumLabs/contorium.git
-
 cd contorium
-
 npm install
-
 npm run compile
+```
+
+### Workspace
+
+```bash
+CONTORIUM_WORKSPACE=/your/project/root
 ```
 
 ---
 
-## MCP Host Setup
+## Host setup
 
 ### Claude Code
 
@@ -393,9 +242,15 @@ claude mcp add --scope project contorium -- npx @contorium/mcp
 codex mcp add contorium -- npx @contorium/mcp
 ```
 
-### Cursor / VS Code / Gemini CLI
+On Windows local monorepo, prefer:
 
-Supports standard MCP registration:
+```bash
+codex mcp add contorium -- node /absolute/path/to/contorium/packages/mcp/bin/contorium-mcp.js
+```
+
+(`npx` can flash console windows on Windows.)
+
+### Cursor / VS Code / Gemini CLI
 
 ```json
 {
@@ -408,11 +263,11 @@ Supports standard MCP registration:
 }
 ```
 
+Full host matrix: [docs/MCP.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/MCP.md) · [docs/INSTALL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/INSTALL.md)
+
 ---
 
-## Local-First Design
-
-Your project intelligence stays with your project.
+## Local-first store
 
 ```text
 .contora/
@@ -427,20 +282,18 @@ Your project intelligence stays with your project.
 ├── governance/
 ├── config/
 │   ├── llm.json
-│   └── .llm-keys.json (gitignored)
+│   └── .llm-keys.json   (gitignored)
 └── cache/llm/
 ```
 
-No cloud dependency.
-
-No vendor lock-in.
+No cloud dependency. No vendor lock-in.
 
 ---
 
-## CLI Equivalents
+## CLI equivalents
 
-| MCP Tool | CLI Command |
-| -------- | ----------- |
+| MCP | CLI |
+| --- | --- |
 | `inspect_*` | `contorium inspect` |
 | `capture_*` | `contorium capture` |
 | `transfer_*` | `contorium transfer` |
@@ -449,43 +302,15 @@ No vendor lock-in.
 
 ---
 
-## Legacy Compatibility
+## What Contorium MCP is not
 
-Deprecated but supported:
-
-- `get_project_*`
-- `get_cognitive_snapshot`
-- `transfer_runtime`
-- `get_full_intelligence`
-
----
-
-## Supported MCP Hosts
-
-- Claude Code
-- OpenAI Codex
-- Cursor
-- Gemini CLI
-- VS Code MCP
-- Any MCP-compatible runtime
-
----
-
-## What Contorium MCP Is NOT
-
-Contorium MCP is not:
-
-- ❌ Autonomous coding agent
-- ❌ Task execution system
-- ❌ Project management tool
-- ❌ AI replacement developer
+- an autonomous coding agent
+- a task execution system
+- a project management tool
+- a replacement for the developer
 
 > MCP is not intelligence.  
 > It is the transport layer of intelligence.
-
-Contorium does not decide for you.
-
-It preserves and explains the intelligence behind your decisions.
 
 ---
 
@@ -495,10 +320,11 @@ It preserves and explains the intelligence behind your decisions.
 - **Project:** [https://github.com/ContoriumLabs/contorium](https://github.com/ContoriumLabs/contorium)
 - **Overview:** [docs/OVERVIEW.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/OVERVIEW.md)
 - **PIL Guide:** [docs/PIL_RUNTIME.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/PIL_RUNTIME.md)
+- **CIL:** [docs/CIL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/CIL.md)
 - **AI Layer:** [docs/AI_LAYER.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/AI_LAYER.md)
 - **MCP Docs:** [docs/MCP.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/MCP.md)
 - **Knowledge Lifecycle:** [docs/LIFECYCLE.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/LIFECYCLE.md)
-- **Install Guide:** [docs/INSTALL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/INSTALL.md)
+- **Install:** [docs/INSTALL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/INSTALL.md)
 
 ---
 

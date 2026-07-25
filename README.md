@@ -1,435 +1,536 @@
 # Contorium
 
-**Project Intelligence Layer for AI Coding**
+### Project Intelligence Layer for AI-assisted development.
+
+AI can read your code.
+
+But it doesn't always know **why your project became what it is**.
+
+Contorium gives AI coding tools a persistent layer of project intelligence — preserving decisions, reasoning, constraints, structure, history, and evolving project state across sessions, tools, and models.
+
+**Not chat history. Not prompts. Project intelligence.**
+
+[Website](https://www.contorium.dev/) · [Documentation](./docs/README.md) · [Overview](./docs/OVERVIEW.md)
 
 > Git remembers what changed.  
 > Contorium remembers why.
 
-Contorium is a local-first project intelligence layer that preserves the **context, decisions, and reasoning** behind software projects.
+---
 
-It helps AI coding tools understand not only your code, but also:
+## Why Contorium?
 
-- Why architectural decisions were made
-- What assumptions they depend on
-- How the project evolved
-- Which decisions are still valid
+AI coding agents are getting better at writing and modifying code.
 
-Supported environments:
+But long-lived projects have another problem:
+
+**The codebase contains what the project is — but not always why it became that way.**
+
+Important knowledge gets lost between:
+
+- AI sessions
+- different coding tools
+- model switches
+- experiments and failed approaches
+- architectural decisions
+- long development cycles
+
+Eventually, developers end up explaining the same project to AI again and again.
+
+> **You should be building the project — not repeatedly explaining it.**
+
+---
+
+## What is Project Intelligence?
+
+A project is more than its files.
+
+It has:
+
+```text
+Intent
+  ↓
+Decisions
+  ↓
+Reasoning
+  ↓
+Implementation
+  ↓
+Outcomes
+  ↓
+Evolution
+  ↓
+Current State
+```
+
+Contorium preserves and connects this information so AI tools can work from the project's accumulated understanding instead of reconstructing it from scratch every session.
+
+### Project Intelligence includes
+
+**Decisions**  
+What was chosen, rejected, or changed?
+
+**Reasoning**  
+Why was a particular approach taken?
+
+**Constraints**  
+What must remain true, and why?
+
+**Structure**  
+How are the project's modules, files, and functions connected?
+
+**History**  
+How did the project evolve?
+
+**Current State**  
+What matters now, and what should happen next?
+
+---
+
+## One Project. One Intelligence Layer. Every AI Tool.
+
+Your AI tools can change.
+
+Your project's accumulated understanding shouldn't have to.
+
+```text
+                 Your Project
+                      │
+                      ▼
+          ┌──────────────────────┐
+          │      Contorium       │
+          │                      │
+          │ Project Intelligence │
+          │        Layer         │
+          └──────────┬───────────┘
+                     │
+          ┌──────────┼──────────┐
+          ▼          ▼          ▼
+       Cursor     Claude      Codex
+          │        Code         │
+          │          │          │
+          └──────────┼──────────┘
+                     ▼
+             Shared Understanding
+```
+
+Use the tools you prefer without forcing each one to reconstruct the project from zero.
+
+Contorium currently integrates with:
 
 - Cursor
 - Claude Code
-- Codex
 - Gemini CLI
+- Codex
 - VS Code
-- Any MCP-compatible AI runtime
+- MCP-compatible AI tools
 
 ---
 
-## The Problem
+## What Contorium Actually Does
 
-AI coding tools are powerful, but they forget.
+### 1. Persistent Project Understanding
 
-Every new session starts with the same problems:
+Keep project intelligence across:
 
-```text
-Why was this architecture chosen?
+- sessions
+- tools
+- model switches
+- long development cycles
 
-Why don't we use another solution?
+The goal is not to remember everything.
 
-What is the current project direction?
-
-What decisions are still valid?
-```
-
-Developers repeatedly provide the same context.
-
-The code exists.
-
-The reasoning disappears.
+The goal is to preserve what matters.
 
 ---
 
-## The Idea
+### 2. Project Knowledge Graph
 
-### Git stores code history.
-
-### Contorium stores project intelligence history.
-
-Git tells you:
+Contorium builds structured relationships across the project:
 
 ```text
-What changed.
+Intent
+  ↓
+Module
+  ↓
+File
+  ↓
+Function
+  ↓
+Dependency
 ```
 
-Contorium tells you:
-
-```text
-Why it changed.
-```
-
-It preserves:
-
-| Intelligence | Description                 |
-| ------------ | --------------------------- |
-| State        | Current project situation   |
-| Intent       | Project goals and direction |
-| Decisions    | Architectural choices       |
-| Why          | Reasoning behind decisions  |
-| Timeline     | Evolution history           |
-| Impact       | Dependency relationships    |
-| Provenance   | Information origin          |
-| Confidence   | Reliability signals         |
+Instead of treating a repository as a collection of disconnected files, Contorium builds a queryable representation of how the project fits together.
 
 ---
 
-## Example
+### 3. Project History
+
+Understand how the project evolved.
+
+Track the changes that matter and connect them to the project's broader state.
+
+---
+
+### 4. Decision & Reasoning
+
+Preserve the knowledge that is usually lost after a conversation ends:
+
+- what was decided
+- what alternatives were considered
+- why an approach was chosen
+- what happened afterward
+
+This helps future AI sessions understand not only **what exists**, but **why**.
+
+---
+
+### 5. Decision Validity
+
+Projects evolve. Knowledge becomes outdated.
+
+Contorium tracks whether decisions still hold:
+
+```text
+Change → Assumption → Impact → Decision Validity
+```
+
+Lifecycle states include:
+
+```text
+VALID → WARNING → DECAYING → SUSPECTED_INVALID → NEEDS_REVALIDATION → INVALIDATED
+```
 
 Ask:
-
-```bash
-contorium ask "Why was MCP added?"
-```
-
-Contorium:
-
-```text
-Decision #034
-
-MCP was introduced in March 2026.
-
-Reason:
-- unify AI tool access
-- reduce duplicated integrations
-
-Original assumption:
-AI environments will support MCP standards.
-
-Current status:
-VALID
-
-Related:
-- MCP Server
-- IDE Extension
-- AI Runtime
-```
-
-Or:
 
 ```bash
 contorium ask "What decisions need review?"
 ```
 
-Response:
+---
+
+### 6. AI-ready Project State
+
+Generate a compact representation of the project's current state for AI handoff.
+
+Instead of:
 
 ```text
-⚠️ Review Required
+New session
+    ↓
+Read everything again
+    ↓
+Reconstruct context
+    ↓
+Start working
+```
 
-Database Architecture
+Contorium enables:
 
-Reason:
-Original assumption:
-<100k users
-
-Current:
-Project scale exceeded assumption.
-
-Status:
-NEEDS_REVALIDATION
+```text
+New session
+    ↓
+Read project intelligence
+    ↓
+Understand current state
+    ↓
+Continue working
 ```
 
 ---
 
-## Core Capability
+## Ask Your Project
 
-Contorium is built around three capabilities.
-
-### 1. Capture
-
-Capture project intelligence.
+Contorium makes project intelligence accessible to both developers and AI agents.
 
 ```bash
-contorium capture decision
-contorium capture note
-contorium capture focus
+contorium ask "Why was MCP added?"
+contorium ask "What changed recently?"
+contorium ask "What do we know about authentication?"
+contorium ask "Is this decision still valid?"
 ```
 
-Records:
+The goal is not simply retrieving text.
 
-- decisions
-- events
-- project state
-- reasoning
-- assumptions
+It is connecting the relevant pieces of project knowledge.
 
 ---
 
-### 2. Understand
-
-Ask questions about project history.
-
-```bash
-contorium ask "What happened this week?"
-
-contorium ask "Why was this designed this way?"
-
-contorium ask "What is this project becoming?"
-```
-
-Powered by:
-
-- History Engine
-- Decision Center
-- Knowledge Graph
-- Project Story
-
----
-
-### 3. Validate
-
-Understand whether old decisions still make sense.
-
-Contorium tracks:
+## How It Works
 
 ```text
-Change
-  ↓
-Assumption
-  ↓
-Impact
-  ↓
-Decision Validity
+Workspace Activity
+        ↓
+    Collection
+        ↓
+     Parsing
+        ↓
+ Project Structure
+        ↓
+ Knowledge Graph
+        ↓
+ Intent & State
+        ↓
+ Project Intelligence
+        ↓
+ AI-ready Context / Handoff
+        ↓
+ Any AI Tool
 ```
 
-Decision lifecycle:
+Contorium stores project intelligence locally inside:
 
 ```text
-VALID
-  ↓
-WARNING
-  ↓
-DECAYING
-  ↓
-SUSPECTED_INVALID
-  ↓
-NEEDS_REVALIDATION
-  ↓
-INVALIDATED
+.contora/
 ```
 
----
-
-## Decision Intelligence
-
-The core idea behind Contorium:
-
-A software project is not only code.
-
-It is a collection of decisions.
-
-Every decision has:
-
-```text
-Decision
-Why
-Assumptions
-Dependencies
-Evidence
-Current validity
-```
-
-Contorium helps answer:
-
-> "Does this decision still make sense today?"
+The project carries its own accumulated understanding instead of tying it to a particular AI provider or session.
 
 ---
 
 ## Architecture
 
-```text
-                 User Query
-                    ↓
-              Query Router
-                    ↓
-          Cognitive Kernel (CIL)
-                    ↓
- ┌────────────┬────────────┬────────────┐
- │            │            │            │
-Event      Decision      State       Graph
-Engine     Engine        Engine
-                    ↓
-          Decision Intelligence
-                    ↓
-              PIL (.contora)
-                    ↓
-        IDE · CLI · MCP · Dashboard
-```
-
----
-
-## Architecture Layers
-
-### PIL — Project Intelligence Layer
-
-The deterministic local knowledge layer.
-
-PIL stores:
+Contorium separates project intelligence from the AI tool using a local, structured architecture.
 
 ```text
-STATE
-INTENT
-DECISION
-WHY
-TIMELINE
-IMPACT
-PROVENANCE
-CONFIDENCE
-```
-
-Location:
-
-```text
+AI Tools (Cursor · Claude · Codex · …)
+    │
+    ▼
+IDE · MCP · CLI  (adapters)
+    │
+    ▼
+CIL — Cognitive Interaction Layer
+    │
+    ▼
+PIL — Project Intelligence Layer
+    │
+    ▼
 .contora/
 ```
 
-PIL does not reason.
-
-It preserves structured project intelligence.
-
----
-
 ### CIL — Cognitive Interaction Layer
 
-The interaction layer.
+CIL is the **interaction layer** between AI agents, developers, and project intelligence.
 
-CIL answers:
+It provides the mechanisms needed to query, capture, and transfer project knowledge.
 
-- What happened?
-- Why was this done?
-- What is this project?
-- What should be reviewed?
-- Is this decision still valid?
+It is architecture — not the product brand.
 
-CIL does not execute tasks.
+### PIL — Project Intelligence Layer
 
-It explains and explores.
-
----
-
-## Knowledge Lifecycle
-
-Projects evolve.
-
-Knowledge becomes outdated.
-
-Contorium tracks intelligence validity through:
+The deterministic local store of structured project intelligence:
 
 ```text
-Events
-ADR
-Code changes
-Dependency changes
-        ↓
-Assumption Graph
-        ↓
-Impact Engine
-        ↓
-Validity State
+STATE · INTENT · DECISION · WHY
+TIMELINE · IMPACT · PROVENANCE · CONFIDENCE
 ```
 
-Example:
+PIL does not reason. It preserves.
 
-```text
-Decision:
-Use SQLite
+### `.contora/`
 
-Original assumption:
-Small deployment
+The intelligence stays with the project.
 
-Current:
-Large-scale production usage
+Local-first. Project-centric. Portable.
 
-Result:
-WARNING
-Review required
-```
+Deeper guides: [docs/OVERVIEW.md](./docs/OVERVIEW.md) · [docs/PIL_RUNTIME.md](./docs/PIL_RUNTIME.md) · [docs/CIL.md](./docs/CIL.md)
 
 ---
 
 ## Three Unified Operations
 
-### Capture
-
-Record intelligence.
-
-### Inspect
-
-Explore intelligence.
-
-Examples:
+| Operation | Meaning |
+| --------- | ------- |
+| **Capture** | Record focus, notes, decisions |
+| **Inspect** | Explore state, decisions, timeline, health |
+| **Transfer** | Export compact context into a new AI session |
 
 ```bash
+contorium capture decision
 contorium inspect state
-
-contorium inspect decision
-
-contorium inspect timeline
-
-contorium inspect health
+contorium transfer context
+contorium ask "What is this project becoming?"
 ```
 
-### Transfer
+---
 
-Move project context between AI sessions.
+## Not Another AI Memory System
+
+Contorium is related to AI memory — but it is not intended to be just another chat-memory or retrieval system.
+
+| System | Primarily preserves |
+| ------ | ------------------- |
+| Chat Memory | Conversations |
+| RAG | Retrieved information |
+| Git | Code and file history |
+| Context Files | Explicit instructions |
+| **Contorium** | **Project intelligence** |
+
+The goal is to connect:
+
+```text
+What changed
+     ↓
+Why it changed
+     ↓
+What happened
+     ↓
+What remains true
+     ↓
+What comes next
+```
+
+**Memory is a capability. Project Intelligence is the goal.**
+
+---
+
+## What Contorium Is Not
+
+Contorium is not:
+
+- an autonomous coding agent
+- a replacement for your AI coding tool
+- a task generator
+- a system that decides what you should build
+- a replacement for Git
+
+The developer remains in control.
+
+Contorium preserves project understanding so humans and AI can work from the same evolving state.
+
+---
+
+## Quick Start
+
+### Requirements
+
+- Node.js 18+
+- npm
+- VS Code / Cursor for the IDE extension
+- An MCP-compatible AI tool for MCP integration
+
+### Clone and build
 
 ```bash
-contorium transfer context
+git clone https://github.com/ContoriumLabs/contorium.git
+cd contorium
 
-contorium transfer handoff
-
-contorium transfer intelligence
+npm install
+npm run compile
 ```
 
 ---
 
-## Runtime Support
+## VS Code / Cursor
 
-Contorium runs across:
+```bash
+npm run vsix
+```
 
-| Runtime | Purpose                |
-| ------- | ---------------------- |
-| IDE     | Workspace intelligence |
-| MCP     | AI tool interface      |
-| CLI     | Developer operations   |
+Then:
 
-All share:
+1. Open **Extensions**
+2. Select **Install from VSIX**
+3. Choose the generated `.vsix`
+4. Reload the window
+5. Open your project
+6. Set the current focus
+7. Transfer AI-ready project context when needed
+
+Full guide: [docs/IDE_EXTENSION.md](./docs/IDE_EXTENSION.md) · [docs/INSTALL.md](./docs/INSTALL.md)
+
+---
+
+## MCP
+
+Expose project intelligence to MCP-compatible AI tools:
+
+```bash
+npm install -g @contorium/mcp
+```
+
+```bash
+claude mcp add --scope project contorium -- npx @contorium/mcp
+```
+
+```bash
+codex mcp add contorium -- npx @contorium/mcp
+```
+
+Set the workspace when needed:
+
+```bash
+CONTORIUM_WORKSPACE=/path/to/project
+```
+
+Preferred agent operations include:
 
 ```text
-@contora/state-core
+ask_project
+transfer_project
+inspect_state · inspect_intent · inspect_decision
+capture_focus · capture_note · capture_decision
+get_knowledge_health · get_review_queue
+```
 
-.contora/
+Full guide: [docs/MCP.md](./docs/MCP.md) · [packages/mcp/README.md](./packages/mcp/README.md)
+
+---
+
+## CLI
+
+```bash
+npx contorium init .
+npx contorium sync .
+npx contorium ask "What is this project?"
+npx contorium transfer context
+npx contorium lifecycle
+npx contorium review
+npx contorium status .
+```
+
+Full guide: [docs/CLI.md](./docs/CLI.md)
+
+---
+
+## Clear Project Intelligence
+
+To remove the local project intelligence store:
+
+### macOS / Linux
+
+```bash
+rm -rf .contora
+```
+
+### Windows PowerShell
+
+```powershell
+Remove-Item -Recurse -Force .contora
 ```
 
 ---
 
-## Local First
+## Design Principles
 
-Your project intelligence stays with your project.
+### Project-centric
 
-```text
-.contora/
+The project is the source of truth.
 
-├── state/
-├── decisions/
-├── events/
-├── lifecycle/
-├── graph/
-├── health/
-└── config/
-```
+### Persistent
 
-No cloud dependency.
+Project understanding should survive sessions, tools, and model changes.
 
-No vendor lock-in.
+### Structured
+
+Relationships between decisions, code, intent, and history matter more than isolated text.
+
+### Human-led
+
+AI can understand the project. Humans decide what the project becomes.
+
+### Local-first
+
+Project intelligence should stay close to the project and remain portable.
 
 ---
 
@@ -437,75 +538,44 @@ No vendor lock-in.
 
 Contorium works without LLMs.
 
-Optional AI improves:
+Optional AI improves explanation, story, essence, and suggested questions.
 
-- explanation
-- project story
-- project essence
-- DNA summary
-- suggested questions
+AI is an interpreter — not the source of truth.
 
-AI is an interpreter.
-
-Not the source of truth.
-
----
-
-## What Contorium Is NOT
-
-Contorium is not:
-
-- ❌ Autonomous coding agent
-- ❌ Task execution system
-- ❌ Project management tool
-- ❌ AI replacement developer
-
-Contorium does not decide for you.
-
-It preserves and explains the intelligence behind your decisions.
-
----
-
-## Quick Start
-
-### MCP
-
-```bash
-npm install -g @contorium/mcp
-
-claude mcp add --scope project contorium -- npx @contorium/mcp
-```
-
-### CLI
-
-```bash
-git clone https://github.com/ContoriumLabs/contorium.git
-
-cd contorium
-
-npm install
-
-npm run compile
-
-npx contorium init .
-
-npx contorium ask "What is this project?"
-```
+See [docs/AI_LAYER.md](./docs/AI_LAYER.md).
 
 ---
 
 ## Vision
 
-AI coding will not only require better models.
+AI coding is moving beyond one-shot code generation toward long-running, multi-agent development.
 
-It will require better memory.
+As agents become more capable, another layer becomes increasingly important:
 
-Contorium aims to become the intelligence layer that allows software projects to remember:
+**the project's own intelligence.**
 
-- what they are
-- why they exist
-- how they evolved
-- where they should go next
+The future of AI-assisted development may not be:
+
+```text
+Human → AI → Code
+```
+
+but:
+
+```text
+                    Project Intelligence
+                   ↙        ↓        ↘
+               Agent A    Agent B    Agent C
+                   ↘        ↓        ↙
+                     Project
+```
+
+Different models and tools can change.
+
+The project's accumulated understanding should not have to.
+
+> **AI can write the code.**  
+> **Contorium helps it understand the project.**
 
 ---
 

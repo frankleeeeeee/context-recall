@@ -72,9 +72,21 @@ export async function bootstrapContoriumRuntime(workspaceRoot, source, opts) {
         await writeBootstrapArtifact(root, response);
         return response;
     }
-    const alreadyRunning = (await isDashboardWorkerRunning(root)) || (await isDashboardSpawnPending(root));
+    let alreadyRunning = (await isDashboardWorkerRunning(root)) || (await isDashboardSpawnPending(root));
+    let attachedNow = false;
     if (!alreadyRunning) {
         await ensureDashboardWorker(root, workerSource, { preferTerminal: shouldPreferOsTerminal() });
+        // Windows wscript → attach can lag; verify worker actually registered.
+        let workerAlive = await waitForDashboardWorker(root, 8_000);
+        if (!workerAlive) {
+            await releaseDashboardSpawnLock(root);
+            await ensureDashboardWorker(root, workerSource, { preferTerminal: shouldPreferOsTerminal() });
+            workerAlive = await waitForDashboardWorker(root, 8_000);
+        }
+        attachedNow = workerAlive;
+        if (!workerAlive) {
+            console.error('[contorium] dashboard worker did not register after spawn — run: contorium dashboard open');
+        }
     }
     const runtime_id = alreadyRunning && !opts?.reopenDashboard
         ? ((await readExistingRuntimeId(root)) ?? newRuntimeId())
@@ -94,4 +106,17 @@ export async function bootstrapContoriumRuntime(workspaceRoot, source, opts) {
     };
     await writeBootstrapArtifact(root, response);
     return response;
+}
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function waitForDashboardWorker(workspaceRoot, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await isDashboardWorkerRunning(workspaceRoot)) {
+            return true;
+        }
+        await sleep(250);
+    }
+    return isDashboardWorkerRunning(workspaceRoot);
 }

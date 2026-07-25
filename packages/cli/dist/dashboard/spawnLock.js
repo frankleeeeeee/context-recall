@@ -3,6 +3,8 @@ import * as path from 'node:path';
 import { isDashboardWorkerRunning } from './daemon.js';
 /** Window spawn → attach register can take several seconds on Windows. */
 const LOCK_TTL_MS = 45_000;
+/** After this, treat lock without a live worker as a failed spawn (allow retry). */
+const LOCK_STALE_WITHOUT_WORKER_MS = 12_000;
 function lockPath(workspaceRoot) {
     return path.join(workspaceRoot, '.contora', 'dashboard.spawn.lock');
 }
@@ -18,7 +20,15 @@ async function lockAgeMs(workspaceRoot) {
 }
 async function clearExpiredSpawnLock(workspaceRoot) {
     const age = await lockAgeMs(workspaceRoot);
-    if (age !== undefined && age >= LOCK_TTL_MS) {
+    if (age === undefined) {
+        return;
+    }
+    if (age >= LOCK_TTL_MS) {
+        await releaseDashboardSpawnLock(workspaceRoot);
+        return;
+    }
+    // Spawn was attempted but attach never registered — do not block MCP restart forever.
+    if (age >= LOCK_STALE_WITHOUT_WORKER_MS && !(await isDashboardWorkerRunning(workspaceRoot))) {
         await releaseDashboardSpawnLock(workspaceRoot);
     }
 }
@@ -45,6 +55,9 @@ export async function isDashboardSpawnPending(workspaceRoot) {
     await clearExpiredSpawnLock(workspaceRoot);
     const age = await lockAgeMs(workspaceRoot);
     if (age === undefined || age >= LOCK_TTL_MS) {
+        return false;
+    }
+    if (age >= LOCK_STALE_WITHOUT_WORKER_MS) {
         return false;
     }
     if (await isDashboardWorkerRunning(workspaceRoot)) {

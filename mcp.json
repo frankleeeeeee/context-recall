@@ -2,7 +2,7 @@
   "mcpServers": {
     "contorium": {
       "command": "node",
-      "args": ["${workspaceFolder}/packages/mcp/dist/server.js"],
+      "args": ["${workspaceFolder}/packages/mcp/bin/contorium-mcp.js"],
       "env": {
         "CONTORIUM_WORKSPACE": "${workspaceFolder}"
       }
