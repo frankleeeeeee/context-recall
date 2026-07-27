@@ -2,12 +2,7 @@
 
 **Contorium** is a local **AI Project Intelligence Layer (PIL)** with a **Cognitive Interaction Layer (CIL v3)** on top. It preserves project understanding across Cursor, Claude Code, Codex, Gemini CLI, VS Code, and other MCP-compatible tools.
 
-**v1.3.1** adds two core modules:
-
-| Module | Role |
-|--------|------|
-| **Decision Evolution** | Detect → Review → Accept Decision → Evolution graph |
-| **Retrieval Intelligence** | Minimum correct context package before AI work |
+Core intelligence modules: **Decision Evolution** and **Retrieval Intelligence** — see [INTELLIGENCE_MODULES.md](./INTELLIGENCE_MODULES.md).
 
 ```text
 Capture → Structure → Preserve → Retrieve → Transfer

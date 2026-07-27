@@ -4,8 +4,6 @@ User guides for Contorium — the **Project Intelligence Layer (PIL)** with a **
 
 > Contorium records and preserves project intelligence. It does not decide for the project.
 
-**Current release: v1.3.1** — adds **Decision Evolution** (Detect → Review → Accept) and **Retrieval Intelligence** (minimum correct context before AI work). See [OVERVIEW.md](./OVERVIEW.md).
-
 ---
 
 ## Start here
@@ -13,6 +11,7 @@ User guides for Contorium — the **Project Intelligence Layer (PIL)** with a **
 | Document | Content |
 |----------|---------|
 | [OVERVIEW.md](./OVERVIEW.md) | Product overview — features, architecture, three runtimes |
+| [INTELLIGENCE_MODULES.md](./INTELLIGENCE_MODULES.md) | Decision Evolution & Retrieval Intelligence — how the two modules work together |
 | [INSTALL.md](./INSTALL.md) | Install IDE, MCP, and CLI; usage and uninstall |
 | [SURFACES.md](./SURFACES.md) | IDE / CLI / MCP roles and Transfer boundaries |
 | [PIL_RUNTIME.md](./PIL_RUNTIME.md) | PIL operations — Capture · Inspect · Transfer |

@@ -10,29 +10,10 @@ Contorium gives AI coding tools a persistent layer of project intelligence — p
 
 **Not chat history. Not prompts. Project intelligence.**
 
-[Website](https://www.contorium.dev/) · [Documentation](./docs/README.md) · [Overview](./docs/OVERVIEW.md)
+[Website](https://www.contorium.dev/) · [Documentation](./docs/README.md) · [Overview](./docs/OVERVIEW.md) · [Decision Evolution & Retrieval](./docs/INTELLIGENCE_MODULES.md)
 
 > Git remembers what changed.  
 > Contorium remembers why.
-
----
-
-## What’s new in v1.3.1
-
-Two intelligence modules close the loop from **change → durable decision → AI-ready context**:
-
-| Module | What it does |
-|--------|----------------|
-| **Decision Evolution** | Detect architectural state transitions, queue them for human review, then **Accept Decision** into ADR + evolution graph (reasoning state — not a Git commit). |
-| **Retrieval Intelligence** | Before AI edits, build the **minimum correct context** from decisions, constraints, evolution, state, and activity (read-only; does not invent decisions). |
-
-**Surfaces**
-
-- **IDE:** Decision Review · Project Context Ready · Copy for AI  
-- **CLI:** `contorium decisions …` · `contorium context …` · `contorium inspect` · `contorium explain <topic>`  
-- **MCP:** `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `prepare_execution_context` · `get_project_context` · `explain_context`
-
-Details: [Decision Evolution](./docs/DECISION_EVOLUTION.md) · [Retrieval](./docs/RETRIEVAL.md) · [Overview](./docs/OVERVIEW.md)
 
 ---
 
@@ -227,44 +208,7 @@ contorium ask "What decisions need review?"
 
 ---
 
-### 6. Decision Evolution (v1.3.1)
-
-Detect meaningful project-state transitions, surface them for **human review**, then accept them into decision history and an evolution graph.
-
-```text
-Change → Detect → Review → Accept Decision → Evolution
-```
-
-Agents may inspect pending items; they must not auto-accept without explicit confirmation.
-
-```bash
-contorium decisions detect
-contorium decisions pending
-contorium decisions accept 1
-contorium decisions evolution
-```
-
----
-
-### 7. Retrieval Intelligence (v1.3.1)
-
-Deliver the smallest correct project context **before** AI work — decisions, constraints, evolution, state, and recent activity.
-
-```text
-Intent → Analyze → Trigger → Retrieve → Rank → Context Package
-```
-
-```bash
-contorium context build --task "modify auth"
-contorium inspect
-contorium explain database
-```
-
-MCP agents should call `prepare_execution_context` before architecture-sensitive edits.
-
----
-
-### 8. AI-ready Project State
+### 6. AI-ready Project State
 
 Generate a compact representation of the project's current state for AI handoff.
 
@@ -643,7 +587,7 @@ The project's accumulated understanding should not have to.
 
 ## Links
 
-**Documentation:** [docs/README.md](./docs/README.md) · [Install](./docs/INSTALL.md) · [Overview](./docs/OVERVIEW.md)
+**Documentation:** [docs/README.md](./docs/README.md) · [Install](./docs/INSTALL.md) · [Overview](./docs/OVERVIEW.md) · [Decision Evolution & Retrieval](./docs/INTELLIGENCE_MODULES.md)
 
 **Website:** [https://www.contorium.dev](https://www.contorium.dev)
 

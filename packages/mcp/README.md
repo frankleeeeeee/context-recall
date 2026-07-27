@@ -16,21 +16,6 @@ It lets tools like Claude Code, Codex, Cursor, Gemini CLI, and VS Code MCP acces
 
 **Not chat memory. Not prompts. Project intelligence — over MCP.**
 
-**Version:** 1.3.1
-
----
-
-## What’s new in v1.3.1
-
-| Module | MCP tools | Role |
-|--------|-----------|------|
-| **Decision Evolution** | `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `ignore_pending_decision` · `get_decision_evolution` | Detect → human review → Accept Decision (never auto-accept) |
-| **Retrieval Intelligence** | `prepare_execution_context` · `get_project_context` · `explain_context` | Minimum correct context before agent work (read-only) |
-
-Index rebuild stays on CLI (`contorium context reindex`) — not exposed to agents.
-
-Docs: [Decision Evolution](../../docs/DECISION_EVOLUTION.md) · [Retrieval](../../docs/RETRIEVAL.md) · [MCP guide](../../docs/MCP.md)
-
 ---
 
 ## What this package is
@@ -156,7 +141,7 @@ Export intelligence into the current AI chat:
 | `transfer_handoff` | Legacy alias → handoff |
 | `transfer_intelligence` | Legacy alias → full export |
 
-### 5. Decision Evolution (v1.3.1)
+### 5. Decision Evolution
 
 Detect architectural transitions and commit only after human confirmation:
 
@@ -168,7 +153,9 @@ ignore_pending_decision
 get_decision_evolution
 ```
 
-### 6. Retrieval Intelligence (v1.3.1)
+See [Decision Evolution & Retrieval](../../docs/INTELLIGENCE_MODULES.md).
+
+### 6. Retrieval Intelligence
 
 Prepare project context before edits (Analyzer → Trigger → Retrieve → Budget):
 
@@ -178,6 +165,7 @@ get_project_context         # background / exploratory context
 explain_context             # why items were included
 ```
 
+Index rebuild is CLI-only (`contorium context reindex`) — not exposed on MCP.
 ---
 
 ## Typical agent flow
@@ -362,8 +350,9 @@ No cloud dependency. No vendor lock-in.
 - **Website:** [https://www.contorium.dev](https://www.contorium.dev)
 - **Project:** [https://github.com/ContoriumLabs/contorium](https://github.com/ContoriumLabs/contorium)
 - **Overview:** [docs/OVERVIEW.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/OVERVIEW.md)
-- **Decision Evolution:** [docs/DECISION_EVOLUTION.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/DECISION_EVOLUTION.md)
-- **Retrieval Intelligence:** [docs/RETRIEVAL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/RETRIEVAL.md)
+- **Decision Evolution & Retrieval:** [docs/INTELLIGENCE_MODULES.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/INTELLIGENCE_MODULES.md)
+- **Decision Evolution (detail):** [docs/DECISION_EVOLUTION.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/DECISION_EVOLUTION.md)
+- **Retrieval Intelligence (detail):** [docs/RETRIEVAL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/RETRIEVAL.md)
 - **PIL Guide:** [docs/PIL_RUNTIME.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/PIL_RUNTIME.md)
 - **CIL:** [docs/CIL.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/CIL.md)
 - **AI Layer:** [docs/AI_LAYER.md](https://github.com/ContoriumLabs/contorium/blob/main/docs/AI_LAYER.md)

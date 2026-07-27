@@ -6,7 +6,7 @@ Requires: VS Code / Cursor **1.85+**, **folder workspace**
 
 The IDE is a **peer PIL Runtime** with MCP and CLI: sidebar UI, workspace scanning, `.contora/` artifacts, **Capture / Transfer**, governance UI, and runtime dashboard bootstrap.
 
-**v1.3.1** home panels: **Project Context Ready** (Retrieval) · **Decision Review** (Detect / Review / Accept) · compact Decision Health · Ask chips (Why / History / Architecture / Evolution).
+Home panels include **Project Context Ready** (Retrieval) · **Decision Review** (Detect / Review / Accept) · compact Decision Health · Ask chips (Why / History / Architecture / Evolution). See [INTELLIGENCE_MODULES.md](./INTELLIGENCE_MODULES.md).
 
 - [PIL Runtime Guide](./PIL_RUNTIME.md) · [MCP](./MCP.md) · [CLI](./CLI.md) · [Install](./INSTALL.md) · [Decision Evolution](./DECISION_EVOLUTION.md) · [Retrieval](./RETRIEVAL.md)
 

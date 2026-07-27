@@ -6,7 +6,7 @@ stdio MCP server — **PIL Runtime** for Claude Code, Cursor Agent, OpenAI Codex
 
 ---
 
-## PIL Runtime Contract (v3.0 + v1.3.1 modules)
+## PIL Runtime Contract (v3.0)
 
 | Group | Tools |
 |-------|-------|
@@ -18,7 +18,7 @@ stdio MCP server — **PIL Runtime** for Claude Code, Cursor Agent, OpenAI Codex
 
 CLI mirror: `contorium inspect …` · `contorium transfer …` · `contorium capture …` · `contorium decisions …` · `contorium context …`
 
-> **v1.3.1:** Agents must call `prepare_execution_context` before architecture-sensitive edits. `commit_decision` requires explicit `user_confirmed`. Index rebuild is CLI-only (`contorium context reindex`).
+> Before architecture-sensitive edits, agents should call `prepare_execution_context`. `commit_decision` requires explicit `user_confirmed`. Index rebuild is CLI-only (`contorium context reindex`). Overview: [INTELLIGENCE_MODULES.md](./INTELLIGENCE_MODULES.md).
 
 ---
 

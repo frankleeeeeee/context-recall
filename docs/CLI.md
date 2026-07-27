@@ -2,7 +2,7 @@
 
 The CLI is a **peer PIL Runtime** with IDE and MCP, sharing `@contora/state-core` and `.contora/`.
 
-**v1.3.1** CLI highlights: `contorium decisions …` (Decision Evolution) and `contorium context …` / `contorium inspect` / `contorium explain` (Retrieval Intelligence).
+Decision Evolution and Retrieval commands: `contorium decisions …` · `contorium context …` · `contorium inspect` · `contorium explain <topic>`. See [INTELLIGENCE_MODULES.md](./INTELLIGENCE_MODULES.md).
 
 - [PIL Runtime Guide](./PIL_RUNTIME.md) · [INSTALL](./INSTALL.md) · [README](../README.md) · [Overview](./OVERVIEW.md) · [Dashboard](./DASHBOARD.md) · [Decision Evolution](./DECISION_EVOLUTION.md) · [Retrieval](./RETRIEVAL.md)
 
