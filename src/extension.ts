@@ -32,6 +32,7 @@ import {
   PRODUCT_DISPLAY_NAME,
 } from './constants';
 import { ContoraSidebarProvider } from './ui/sidebarProvider';
+import { registerDecisionEvolutionWatchers } from './cil/decisionEvolutionWatch';
 import { buildGovernanceExportAppendix, runAndPersistGovernanceReview } from './ai/governanceReviewBridge';
 import {
   deliverExportText,
@@ -404,6 +405,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
 
+  registerDecisionEvolutionWatchers(context, sidebar);
+
   const refreshSidebarDebounced = scheduleSidebarRefresh(sidebar);
   const refreshFromEditorDebounced = scheduleSidebarRefreshFromEditor(sidebar);
 
@@ -491,6 +494,10 @@ export function activate(context: vscode.ExtensionContext): void {
     setTimeout(() => {
       void ideControlEnsureReady(folder).catch(() => undefined);
     }, CONTROL_ENSURE_DEFER_MS);
+
+    setTimeout(() => {
+      void sidebar.runDecisionReviewDetectAndPrompt().catch(() => undefined);
+    }, CONTROL_ENSURE_DEFER_MS + 2500);
   };
 
   const runWorkspaceBootstrap = (): Promise<void> => {
@@ -863,6 +870,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       await sidebar.refresh();
       await vscode.window.showInformationMessage(`${PRODUCT_DISPLAY_NAME}: State saved to .contora/state.json.`);
+      void sidebar.runDecisionReviewDetectAndPrompt().catch(() => undefined);
     }),
   );
 
@@ -881,6 +889,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('contora.askContorium', () => runAskContorium()),
     vscode.commands.registerCommand('contora.cilHistory', () => sidebar.showCilHistory()),
     vscode.commands.registerCommand('contora.cilDecisions', () => sidebar.showCilDecisions()),
+    vscode.commands.registerCommand('contora.decisionReview', () => sidebar.openDecisionReviewQueue()),
+    vscode.commands.registerCommand('contora.decisionReviewDetect', () =>
+      sidebar.runDecisionReviewDetectAndPrompt(),
+    ),
     vscode.commands.registerCommand('contora.cilAiTest', async () => {
       await vscode.commands.executeCommand('contora.testLlmConnection');
     }),

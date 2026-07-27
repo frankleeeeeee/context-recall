@@ -35,6 +35,16 @@ export interface ControlExecuteResult extends ControlSurfaceContext {
         governance_ready: boolean;
     };
 }
+/** Decision Evolution closed loop on Control Surface. */
+export interface ControlDecisionEvolutionResult extends ControlSurfaceContext {
+    loop: 'detect_transition' | 'create_review' | 'commit_decision' | 'evolve_decision';
+    result: unknown;
+}
+/** Retrieval Intelligence — prepare context for AI work. */
+export interface ControlRetrievalResult extends ControlSurfaceContext {
+    loop: 'prepare_context';
+    result: unknown;
+}
 export interface ControlExecuteInput extends PreActionCheckInput {
     /** Write change-log entry (default true for execute loop). */
     audit?: boolean;

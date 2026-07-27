@@ -17,6 +17,25 @@ Contorium gives AI coding tools a persistent layer of project intelligence — p
 
 ---
 
+## What’s new in v1.3.1
+
+Two intelligence modules close the loop from **change → durable decision → AI-ready context**:
+
+| Module | What it does |
+|--------|----------------|
+| **Decision Evolution** | Detect architectural state transitions, queue them for human review, then **Accept Decision** into ADR + evolution graph (reasoning state — not a Git commit). |
+| **Retrieval Intelligence** | Before AI edits, build the **minimum correct context** from decisions, constraints, evolution, state, and activity (read-only; does not invent decisions). |
+
+**Surfaces**
+
+- **IDE:** Decision Review · Project Context Ready · Copy for AI  
+- **CLI:** `contorium decisions …` · `contorium context …` · `contorium inspect` · `contorium explain <topic>`  
+- **MCP:** `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `prepare_execution_context` · `get_project_context` · `explain_context`
+
+Details: [Decision Evolution](./docs/DECISION_EVOLUTION.md) · [Retrieval](./docs/RETRIEVAL.md) · [Overview](./docs/OVERVIEW.md)
+
+---
+
 ## Why Contorium?
 
 AI coding agents are getting better at writing and modifying code.
@@ -208,7 +227,44 @@ contorium ask "What decisions need review?"
 
 ---
 
-### 6. AI-ready Project State
+### 6. Decision Evolution (v1.3.1)
+
+Detect meaningful project-state transitions, surface them for **human review**, then accept them into decision history and an evolution graph.
+
+```text
+Change → Detect → Review → Accept Decision → Evolution
+```
+
+Agents may inspect pending items; they must not auto-accept without explicit confirmation.
+
+```bash
+contorium decisions detect
+contorium decisions pending
+contorium decisions accept 1
+contorium decisions evolution
+```
+
+---
+
+### 7. Retrieval Intelligence (v1.3.1)
+
+Deliver the smallest correct project context **before** AI work — decisions, constraints, evolution, state, and recent activity.
+
+```text
+Intent → Analyze → Trigger → Retrieve → Rank → Context Package
+```
+
+```bash
+contorium context build --task "modify auth"
+contorium inspect
+contorium explain database
+```
+
+MCP agents should call `prepare_execution_context` before architecture-sensitive edits.
+
+---
+
+### 8. AI-ready Project State
 
 Generate a compact representation of the project's current state for AI handoff.
 
@@ -469,6 +525,8 @@ ask_project
 transfer_project
 inspect_state · inspect_intent · inspect_decision
 capture_focus · capture_note · capture_decision
+inspect_pending_decisions · commit_decision
+prepare_execution_context · get_project_context · explain_context
 get_knowledge_health · get_review_queue
 ```
 
@@ -482,6 +540,10 @@ Full guide: [docs/MCP.md](./docs/MCP.md) · [packages/mcp/README.md](./packages/
 npx contorium init .
 npx contorium sync .
 npx contorium ask "What is this project?"
+npx contorium decisions detect
+npx contorium context build --task "…"
+npx contorium inspect
+npx contorium explain database
 npx contorium transfer context
 npx contorium lifecycle
 npx contorium review

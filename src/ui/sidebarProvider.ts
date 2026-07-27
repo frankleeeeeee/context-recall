@@ -44,6 +44,26 @@ import {
 } from './sidebarViewModel';
 import type { SidebarV22View } from './sidebarV22Panels';
 import type { ExportMode, ExportProgressReporter, RunExportAIContextResult } from '../ai/runExportAIContext';
+import {
+  buildSidebarDecisionReviewPanel,
+  EMPTY_DECISION_REVIEW,
+  acceptDecisionFromIde,
+  editThenAcceptDecisionFromIde,
+  ignoreDecisionFromIde,
+  promptCriticalDecisionReview,
+  runDecisionEvolutionDetectIde,
+  toDecisionReviewOverlay,
+  type DecisionReviewListItem,
+  type SidebarDecisionReviewPanel,
+} from '../cil/decisionReviewPanel';
+import {
+  buildSidebarRetrievalStatus,
+  copyRetrievalContextToClipboard,
+} from '../retrieval/contextProvider';
+import {
+  EMPTY_RETRIEVAL_STATUS,
+  type SidebarRetrievalStatus,
+} from '../retrieval/retrievalStatus';
 import { ideCaptureFocus, ideCaptureNote, ideCaptureDecision } from '../pil/ideCapture';
 
 type WebviewToExt =
@@ -89,7 +109,15 @@ type WebviewToExt =
   | { type: 'governanceAlertDismiss'; alertId: string }
   | { type: 'governanceAlertReview'; decisionId: string }
   | { type: 'governanceAlertVerify'; decisionId: string; reason?: string; evidence?: string }
-  | { type: 'governanceAlertUpdate'; decisionId: string };
+  | { type: 'governanceAlertUpdate'; decisionId: string }
+  | { type: 'decisionReviewOpen' }
+  | { type: 'decisionReviewSelect'; pendingId: string }
+  | { type: 'decisionReviewAccept'; pendingId: string }
+  | { type: 'decisionReviewEdit'; pendingId: string }
+  | { type: 'decisionReviewIgnore'; pendingId: string }
+  | { type: 'decisionReviewDetect' }
+  | { type: 'retrievalRefresh' }
+  | { type: 'retrievalCopy' };
 
 const TASK_MAX = 500;
 
@@ -222,7 +250,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
   /** Bust on layout changes so Reload Window picks up sidebar HTML. */
   private static htmlTemplateCache: string | undefined;
   private static htmlTemplateCachedVersion = 0;
-  private static htmlTemplateVersion = 21;
+  private static htmlTemplateVersion = 22;
 
   private view?: vscode.WebviewView;
   private folder: vscode.WorkspaceFolder | undefined;
@@ -335,6 +363,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       }
       if (msg.type === 'saveStateNow') {
         await vscode.commands.executeCommand('contora.saveStateNow');
+        await this.runDecisionReviewDetectAndPrompt();
         return;
       }
       if (msg.type === 'restoreSession') {
@@ -449,6 +478,38 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
         if (overlay) {
           this.postOverlay(overlay);
         }
+        return;
+      }
+      if (msg.type === 'decisionReviewOpen') {
+        await this.openDecisionReviewQueue();
+        return;
+      }
+      if (msg.type === 'decisionReviewSelect') {
+        await this.openDecisionReviewDetail(msg.pendingId);
+        return;
+      }
+      if (msg.type === 'decisionReviewAccept') {
+        await this.handleDecisionReviewAccept(msg.pendingId);
+        return;
+      }
+      if (msg.type === 'decisionReviewEdit') {
+        await this.handleDecisionReviewEdit(msg.pendingId);
+        return;
+      }
+      if (msg.type === 'decisionReviewIgnore') {
+        await this.handleDecisionReviewIgnore(msg.pendingId);
+        return;
+      }
+      if (msg.type === 'decisionReviewDetect') {
+        await this.runDecisionReviewDetectAndPrompt();
+        return;
+      }
+      if (msg.type === 'retrievalRefresh') {
+        await this.refreshRetrievalStatus();
+        return;
+      }
+      if (msg.type === 'retrievalCopy') {
+        await this.copyRetrievalContext();
         return;
       }
       if (msg.type === 'cilLifecycle') {
@@ -664,6 +725,141 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     this.view?.webview.postMessage({ type: 'overlay', overlay });
   }
 
+  private async getDecisionReviewItem(pendingId: string): Promise<DecisionReviewListItem | undefined> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return undefined;
+    }
+    const panel = await buildSidebarDecisionReviewPanel(folder);
+    return panel.items.find((i) => i.id === pendingId);
+  }
+
+  async openDecisionReviewQueue(): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      await vscode.window.showWarningMessage(`${PRODUCT_DISPLAY_NAME}: Open a folder workspace first.`);
+      return;
+    }
+    const panel = await buildSidebarDecisionReviewPanel(folder);
+    if (!panel.count) {
+      void vscode.window.showInformationMessage(
+        `${PRODUCT_DISPLAY_NAME}: No pending decisions — Sync to detect architectural changes.`,
+      );
+      return;
+    }
+    const first = panel.items[0];
+    if (first) {
+      this.postOverlay(toDecisionReviewOverlay(first));
+    }
+    void this.refresh();
+  }
+
+  async openDecisionReviewDetail(pendingId: string): Promise<void> {
+    const item = await this.getDecisionReviewItem(pendingId);
+    if (!item) {
+      void vscode.window.showWarningMessage(`${PRODUCT_DISPLAY_NAME}: Pending decision not found.`);
+      return;
+    }
+    this.postOverlay(toDecisionReviewOverlay(item));
+  }
+
+  async handleDecisionReviewAccept(pendingId: string): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return;
+    }
+    try {
+      const decisionId = await acceptDecisionFromIde(folder.uri.fsPath, pendingId);
+      void vscode.window.showInformationMessage(
+        `${PRODUCT_DISPLAY_NAME}: Accepted decision → ${decisionId}`,
+      );
+      void this.refresh();
+    } catch (err) {
+      void vscode.window.showErrorMessage(
+        `${PRODUCT_DISPLAY_NAME}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  async handleDecisionReviewEdit(pendingId: string): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return;
+    }
+    const item = await this.getDecisionReviewItem(pendingId);
+    if (!item) {
+      return;
+    }
+    try {
+      const decisionId = await editThenAcceptDecisionFromIde(folder.uri.fsPath, item);
+      if (!decisionId) {
+        return;
+      }
+      void vscode.window.showInformationMessage(
+        `${PRODUCT_DISPLAY_NAME}: Accepted decision → ${decisionId}`,
+      );
+      void this.refresh();
+    } catch (err) {
+      void vscode.window.showErrorMessage(
+        `${PRODUCT_DISPLAY_NAME}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  async handleDecisionReviewIgnore(pendingId: string): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return;
+    }
+    const ok = await ignoreDecisionFromIde(folder.uri.fsPath, pendingId);
+    if (ok) {
+      void vscode.window.showInformationMessage(`${PRODUCT_DISPLAY_NAME}: Decision ignored.`);
+      void this.refresh();
+    }
+  }
+
+  /** Detect transitions; CRITICAL → modal; others stay in sidebar queue. */
+  async runDecisionReviewDetectAndPrompt(): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return;
+    }
+    try {
+      const { critical } = await runDecisionEvolutionDetectIde(folder.uri.fsPath);
+      await this.refresh();
+      if (critical.length) {
+        await promptCriticalDecisionReview(critical, async (id) => {
+          await this.openDecisionReviewDetail(id);
+        });
+      }
+    } catch (err) {
+      console.warn(`[${PRODUCT_DISPLAY_NAME}] decision evolution detect:`, err);
+    }
+  }
+
+  /** Refresh Contorium Context Ready strip (Retrieval Intelligence). */
+  async refreshRetrievalStatus(): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return;
+    }
+    const retrievalStatus = await buildSidebarRetrievalStatus(folder);
+    this.view?.webview.postMessage({ type: 'retrievalStatus', payload: retrievalStatus });
+  }
+
+  async copyRetrievalContext(): Promise<void> {
+    const folder = this.folder ?? this.stateManager.getPrimaryFolder();
+    if (!folder) {
+      return;
+    }
+    const result = await copyRetrievalContextToClipboard(folder, { mode: 'execution' });
+    if (result.ok) {
+      void vscode.window.showInformationMessage(`${PRODUCT_DISPLAY_NAME}: ${result.line}`);
+    } else {
+      void vscode.window.showWarningMessage(`${PRODUCT_DISPLAY_NAME}: ${result.line}`);
+    }
+  }
+
   async showCilHistory(): Promise<void> {
     const overlay = await runCilHistoryPanel();
     if (overlay) {
@@ -824,6 +1020,8 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       understandingPanel: { ...EMPTY_UNDERSTANDING },
       governanceStatus: undefined as Record<string, unknown> | undefined,
       governanceAlerts: { ...EMPTY_GOVERNANCE_ALERTS },
+      decisionReview: { ...EMPTY_DECISION_REVIEW },
+      retrievalStatus: { ...EMPTY_RETRIEVAL_STATUS },
       v22View: { ...EMPTY_V22_PLACEHOLDER },
     };
   }
@@ -1071,6 +1269,8 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
           readGovernanceReviewScope(),
         ),
         buildSidebarGovernanceAlertPanel(folder),
+        buildSidebarDecisionReviewPanel(folder),
+        buildSidebarRetrievalStatus(folder),
       ]),
       PANEL_LOAD_TIMEOUT_MS,
       [] as PromiseSettledResult<unknown>[],
@@ -1097,6 +1297,8 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     const aiIntent = pick(5, { goals: [] } as SidebarAiIntentPanel);
     const governanceStatus = pick(6, this.governanceStatusFallback());
     const governanceAlerts = pick(7, { ...EMPTY_GOVERNANCE_ALERTS });
+    const decisionReview = pick(8, { ...EMPTY_DECISION_REVIEW } as SidebarDecisionReviewPanel);
+    const retrievalStatus = pick(9, { ...EMPTY_RETRIEVAL_STATUS } as SidebarRetrievalStatus);
 
     for (const result of settledCore) {
       if (result.status === 'rejected') {
@@ -1112,6 +1314,8 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       aiIntent,
       governanceStatus,
       governanceAlerts,
+      decisionReview,
+      retrievalStatus,
       dataLoading: false,
       heavyLoading: false,
       panelsLoading: this.view.visible,
@@ -1467,15 +1671,147 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       opacity: 0.92;
     }
     .cr-home-health-line {
-      margin: 0 0 8px;
-      font-size: 12px;
-      line-height: 1.4;
-      color: var(--vscode-foreground);
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--vscode-descriptionForeground);
     }
     .cr-home-health-actions {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
+    }
+    .cr-health-compact .cr-module-card-body {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cr-health-pct {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--vscode-foreground);
+      white-space: nowrap;
+    }
+    .cr-live-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.35;
+      border: 1px solid var(--vscode-widget-border, rgba(127, 127, 127, 0.2));
+      background: var(--vscode-editor-inactiveSelectionBackground, rgba(127, 127, 127, 0.08));
+    }
+    .cr-live-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--vscode-descriptionForeground);
+      opacity: 0.5;
+    }
+    .cr-live-status--active {
+      border-color: rgba(115, 201, 145, 0.45);
+      background: rgba(115, 201, 145, 0.08);
+    }
+    .cr-live-status--active .cr-live-status-dot {
+      background: var(--vscode-gitDecoration-addedResourceForeground, #73c991);
+      opacity: 1;
+    }
+    .cr-live-status--review {
+      border-color: rgba(241, 76, 76, 0.45);
+      background: rgba(241, 76, 76, 0.08);
+    }
+    .cr-live-status--review .cr-live-status-dot {
+      background: var(--vscode-errorForeground, #f14c4c);
+      opacity: 1;
+    }
+    .cr-focus-stack .cr-stack-label { margin-bottom: 4px; }
+    .cr-focus-compact {
+      padding: 6px 8px !important;
+      border-left-width: 2px !important;
+    }
+    .cr-focus-compact .cr-v22-focus {
+      min-height: 0;
+      padding: 4px 6px;
+      font-size: 12px;
+    }
+    .cr-module-card--core {
+      border-left: 3px solid var(--vscode-focusBorder, var(--vscode-button-background));
+      background: linear-gradient(
+        165deg,
+        rgba(0, 127, 212, 0.08) 0%,
+        var(--vscode-editor-inactiveSelectionBackground, rgba(127, 127, 127, 0.1)) 55%
+      );
+    }
+    .cr-context-status {
+      margin: 0 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--vscode-foreground);
+    }
+    .cr-context-sub {
+      margin: 0 0 6px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--vscode-descriptionForeground);
+    }
+    .cr-context-checklist {
+      list-style: none;
+      margin: 0 0 8px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .cr-context-check {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--vscode-descriptionForeground);
+    }
+    .cr-context-check--on {
+      color: var(--vscode-foreground);
+    }
+    .cr-context-check--off {
+      opacity: 0.55;
+    }
+    .cr-context-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .cr-context-actions details.cr-fold-btn {
+      margin: 0;
+      flex: 0 0 auto;
+    }
+    .cr-decision-review--alert .cr-module-card {
+      border-left: 3px solid var(--vscode-inputValidation-warningBorder, #cca700);
+      background: rgba(204, 167, 0, 0.06);
+    }
+    .cr-decision-review--critical .cr-module-card {
+      border-left-color: var(--vscode-errorForeground, #f14c4c);
+      background: rgba(241, 76, 76, 0.06);
+    }
+    .cr-dr-summary {
+      margin: 0 0 8px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--vscode-foreground);
+    }
+    .cr-action-workspace--primary {
+      font-weight: 600;
+      border-color: var(--vscode-focusBorder, var(--vscode-button-background));
+    }
+    details.cr-fold-btn--inline > summary {
+      padding: 5px 8px;
+      font-size: 11px;
     }
     .cr-module-card--health {
       border-color: var(--vscode-inputValidation-warningBorder, rgba(191, 136, 3, 0.45));
@@ -3606,6 +3942,92 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-descriptionForeground);
       margin-top: 6px;
     }
+    .cr-decision-review {
+      margin: 0 0 10px;
+    }
+    .cr-decision-review[hidden] { display: none !important; }
+    .cr-dr-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .cr-dr-title {
+      font-size: 11px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .cr-dr-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--vscode-badge-background, rgba(127,127,127,.25));
+      color: var(--vscode-badge-foreground, inherit);
+    }
+    .cr-dr-badge--high {
+      background: color-mix(in srgb, var(--vscode-inputValidation-warningBackground) 70%, transparent);
+    }
+    .cr-dr-badge--critical {
+      background: color-mix(in srgb, var(--vscode-errorForeground) 35%, transparent);
+    }
+    .cr-dr-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cr-dr-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--vscode-widget-border, rgba(127,127,127,.25));
+      background: transparent;
+      color: inherit;
+      border-radius: 6px;
+      padding: 8px 10px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .cr-dr-item:hover {
+      background: var(--vscode-list-hoverBackground);
+    }
+    .cr-dr-item-title {
+      font-size: 12px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .cr-dr-item-meta {
+      font-size: 10px;
+      color: var(--vscode-descriptionForeground);
+      margin: 0;
+    }
+    .cr-dr-sev {
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .cr-dr-sev--HIGH { color: var(--vscode-editorWarning-foreground, #cca700); }
+    .cr-dr-sev--CRITICAL { color: var(--vscode-errorForeground, #f14c4c); }
+    .cr-dr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .cr-dr-actions button {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .cr-overlay-foot--decision {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cr-overlay-foot--decision .cr-dr-actions {
+      margin-top: 0;
+    }
   </style>
 </head>
 <body>
@@ -3650,30 +4072,96 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
   </header>
 
   <div class="cr-content-zone" aria-label="Project summary">
-  <div class="cr-stack cr-surface-stack" aria-label="Focus">
-    <div class="cr-stack-label">
-      <span>Current focus</span>
-      <span class="cr-live-indicator" title="Updates in real time"><span class="cr-live-badge" aria-hidden="true"></span><span>Live</span></span>
-    </div>
+  <div id="crLiveStatus" class="cr-live-status cr-live-status--idle" aria-live="polite">
+    <span class="cr-live-status-dot" aria-hidden="true"></span>
+    <span id="crLiveStatusText">Ready</span>
+  </div>
+
+  <div class="cr-stack cr-surface-stack cr-focus-stack" aria-label="Focus">
+    <div class="cr-stack-label"><span>Focus</span></div>
     <section class="cr-section">
-      <div class="cr-module-card cr-module-card--cognition">
+      <div class="cr-module-card cr-module-card--cognition cr-focus-compact">
         <div class="cr-module-card-body">
-          <textarea id="v22FocusInput" class="cr-v22-focus" rows="1" maxlength="${TASK_MAX}" placeholder="Declare project focus"></textarea>
+          <textarea id="v22FocusInput" class="cr-v22-focus" rows="1" maxlength="${TASK_MAX}" placeholder="Working on…"></textarea>
         </div>
       </div>
     </section>
   </div>
 
-  <div class="cr-stack cr-surface-stack" aria-label="Decision Health">
+  <div class="cr-stack cr-surface-stack cr-core-card" id="crRetrievalReady" aria-label="Project Context Ready">
+    <div class="cr-stack-label">
+      <span>Project Context Ready</span>
+      <span class="cr-live-indicator" title="Updates in real time"><span class="cr-live-badge" aria-hidden="true"></span><span>Live</span></span>
+    </div>
+    <section class="cr-section">
+      <div class="cr-module-card cr-module-card--core">
+        <div class="cr-module-card-body">
+          <p class="cr-context-status" id="crRetLine">Preparing project context…</p>
+          <p class="cr-context-sub" id="crRetSub">AI understands:</p>
+          <ul class="cr-context-checklist" id="crRetChecklist" aria-label="Loaded context items">
+            <li id="crRetDec" class="cr-context-check cr-context-check--off">Decisions</li>
+            <li id="crRetCon" class="cr-context-check cr-context-check--off">Constraints</li>
+            <li id="crRetEvo" class="cr-context-check cr-context-check--off">Evolution</li>
+          </ul>
+          <p class="cr-dr-item-meta" id="crRetMeta"></p>
+          <div class="cr-context-actions">
+            <button type="button" class="cr-action-workspace" id="btnRetRefresh" title="Rebuild context for active file">Refresh</button>
+            <button type="button" class="cr-action-workspace" id="btnRetCopy" title="Copy context markdown for AI chat">Copy for AI</button>
+            <button type="button" class="cr-action-workspace" id="btnTransferContext" title="Transfer context snapshot into chat (~300–800 tokens)">
+              <span class="cr-export-spin" aria-hidden="true">${ico.refresh}</span>
+              <span id="btnTransferContextLabel">Transfer</span>
+            </button>
+            <details class="cr-fold-btn cr-fold-btn--inline" id="crTransferMore">
+              <summary>More ▼</summary>
+              <ul class="cr-more-menu">
+                <li><button type="button" class="cr-more-item" data-transfer="handoff">Handoff</button></li>
+                <li><button type="button" class="cr-more-item" data-transfer="intelligence">Intelligence</button></li>
+                <li><button type="button" class="cr-more-item" data-transfer="story">Story</button></li>
+                <li><button type="button" class="cr-more-item" data-transfer="essence">Essence</button></li>
+              </ul>
+            </details>
+          </div>
+          <div id="crExportProgress" class="cr-export-progress" hidden style="margin-top:8px">
+            <div class="cr-export-progress-track" aria-hidden="true">
+              <div id="crExportProgressBar" class="cr-export-progress-bar"></div>
+            </div>
+            <p id="crExportProgressLabel" class="cr-export-progress-label" aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="cr-stack cr-surface-stack cr-core-card cr-decision-review" id="crDecisionReview" aria-label="Decision Review">
+    <div class="cr-stack-label">
+      <span>Decision Review</span>
+      <span class="cr-dr-badge" id="crDrBadge" hidden>0</span>
+    </div>
+    <section class="cr-section">
+      <div class="cr-module-card">
+        <div class="cr-module-card-body">
+          <p class="cr-dr-summary" id="crDrSummary">No pending changes</p>
+          <div class="cr-dr-head">
+            <p class="cr-dr-title" id="crDrTitle">Architectural changes appear here after AI edits</p>
+            <button type="button" class="cr-action-workspace" id="btnDrDetect" title="Detect project-state transitions">Detect</button>
+          </div>
+          <ul class="cr-dr-list" id="crDrList"></ul>
+          <p class="cr-dr-item-meta" id="crDrEmpty">Run Detect after meaningful changes, or open Review when items appear.</p>
+          <div class="cr-home-health-actions" style="margin-top:8px">
+            <button type="button" class="cr-action-workspace cr-action-workspace--primary" id="btnDrReview" hidden>Review</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="cr-stack cr-surface-stack cr-health-compact" aria-label="Decision Health">
     <div class="cr-stack-label"><span>Decision Health</span></div>
     <section class="cr-section">
       <div class="cr-module-card cr-module-card--health" id="crHomeHealthCard">
         <div class="cr-module-card-body">
           <p id="homeHealthLine" class="cr-home-health-line">Checking decision health…</p>
-          <div class="cr-home-health-actions">
-            <button type="button" class="cr-action-workspace" id="btnHomeHealthReview">Review</button>
-            <button type="button" class="cr-action-workspace" id="btnHomeHealthTimeline">Timeline</button>
-          </div>
+          <span id="homeHealthPct" class="cr-health-pct">—</span>
         </div>
       </div>
     </section>
@@ -3684,44 +4172,23 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     <div class="cr-ask-group">
       <div class="cr-module-card cr-module-card--ask">
         <form id="homeAskForm" class="cr-ask-form" aria-label="Ask your project">
-          <input type="text" id="homeAskInput" class="cr-ask-input" maxlength="240" placeholder="Ask your project — not just the code…" aria-label="Ask your project" autocomplete="off" />
-          <p class="cr-ask-hint">Why this decision · What needs review · Project health · Timeline</p>
+          <input type="text" id="homeAskInput" class="cr-ask-input" maxlength="240" placeholder="Ask about decisions, history, architecture…" aria-label="Ask your project" autocomplete="off" />
+          <p class="cr-ask-hint">Ask about:</p>
           <div class="cr-ask-chips" aria-label="Suggested questions">
-            <button type="button" class="cr-ask-chip" data-ask="What needs review?">Review</button>
-            <button type="button" class="cr-ask-chip" data-ask="Why were recent decisions made?">Why</button>
-            <button type="button" class="cr-ask-chip" data-ask="Is the project knowledge healthy?">Health</button>
+            <button type="button" class="cr-ask-chip" data-ask="Why were recent decisions made?">Why?</button>
+            <button type="button" class="cr-ask-chip" data-ask="What happened recently in this project?">History</button>
+            <button type="button" class="cr-ask-chip" data-ask="What is the current architecture?">Architecture</button>
+            <button type="button" class="cr-ask-chip" data-ask="How have decisions evolved over time?">Evolution</button>
           </div>
           <button type="submit" class="cr-primary" id="btnHomeAsk" title="Ask about project history, decisions, or health">Ask</button>
         </form>
       </div>
-      <details class="cr-fold-btn cr-fold-btn--attached" id="crAskLlmConfig">
-        <summary>
-          <span>Configure LLM</span>
-          <span class="cr-fold-summary-hint">Optional explanations</span>
-        </summary>
-        <div class="cr-fold-panel cr-fold-panel--llm">
-          <section class="cr-section" id="crSecCilAi">
-            <div class="cr-module-card cr-module-card--intelligence">
-              <div class="cr-module-card-body cr-v22-fields">
-                <div class="cr-v22-row"><span class="cr-psb-k">Status</span><p id="v22CilAiStatus" class="cr-graph-line">—</p></div>
-                <div class="cr-v22-row"><span class="cr-psb-k">Provider / model</span><p id="v22CilAiProvider" class="cr-graph-line">—</p></div>
-                <div class="cr-v22-row"><span class="cr-psb-k">Modules</span><p id="v22CilAiModules" class="cr-graph-muted">—</p></div>
-                <div class="cr-v22-row"><span class="cr-psb-k">Intent router</span><p id="v22CilAiRouter" class="cr-graph-muted">—</p></div>
-                <p id="v22CilAiWarn" class="cr-byok-warn" hidden></p>
-                <div class="cr-more-workspace" style="margin-top:8px">
-                  <button type="button" class="cr-action-workspace" id="btnCilAiConfigure">Configure LLM</button>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      </details>
     </div>
   </div>
 
   <div class="cr-stack cr-surface-stack" aria-label="Activity summary">
     <div class="cr-stack-label">
-      <span>Recent · Next</span>
+      <span>Recent Activity</span>
       <span class="cr-live-indicator" title="Updates in real time"><span class="cr-live-badge" aria-hidden="true"></span><span>Live</span></span>
     </div>
     <section class="cr-section">
@@ -3733,7 +4200,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
             <p id="homeRecentEmpty" class="cr-graph-muted">No recent activity</p>
           </div>
           <div class="cr-home-feed-block cr-home-feed-block--next">
-            <h4 class="cr-home-feed-title">What should I do next</h4>
+            <h4 class="cr-home-feed-title">Next actions</h4>
             <ul id="homeNextList" class="cr-home-list" aria-label="Next actions"></ul>
             <p id="homeNextEmpty" class="cr-graph-muted">—</p>
           </div>
@@ -3741,32 +4208,6 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       </div>
     </section>
   </div>
-  </div>
-
-  <div class="cr-action-bar" aria-label="Transfer">
-    <div class="cr-transfer-group">
-      <button type="button" class="cr-primary" id="btnTransferContext" title="Transfer context snapshot into chat (~300–800 tokens)">
-        <span class="cr-export-spin" aria-hidden="true">${ico.refresh}</span>
-        ${ico.copy}<span id="btnTransferContextLabel">Context</span>
-      </button>
-      <details class="cr-fold-btn cr-fold-btn--attached" id="crTransferMore">
-        <summary>More transfer modes</summary>
-        <div class="cr-fold-panel">
-          <ul class="cr-more-menu">
-            <li><button type="button" class="cr-more-item" data-transfer="intelligence">Intelligence</button></li>
-            <li><button type="button" class="cr-more-item" data-transfer="story">Story</button></li>
-            <li><button type="button" class="cr-more-item" data-transfer="essence">Essence</button></li>
-            <li><button type="button" class="cr-more-item" data-transfer="handoff">Handoff</button></li>
-          </ul>
-        </div>
-      </details>
-    </div>
-    <div id="crExportProgress" class="cr-export-progress" hidden>
-      <div class="cr-export-progress-track" aria-hidden="true">
-        <div id="crExportProgressBar" class="cr-export-progress-bar"></div>
-      </div>
-      <p id="crExportProgressLabel" class="cr-export-progress-label" aria-live="polite"></p>
-    </div>
   </div>
 
   <div class="cr-fold-group" aria-label="Advanced">
@@ -3777,6 +4218,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
           <span class="cr-more-section-k">Core</span>
           <ul class="cr-more-menu">
             <li><button type="button" class="cr-more-item" data-action="cilTimeline">Decision Timeline</button></li>
+            <li><button type="button" class="cr-more-item" data-action="decisionReviewOpen" id="btnExploreDecisionReview">Decision Review <span id="crDrMenuBadge" class="cr-dr-badge" hidden></span></button></li>
             <li><button type="button" class="cr-more-item" data-action="cilReview">Review Queue</button></li>
             <li><button type="button" class="cr-more-item" data-action="cilLifecycle">Decision Health</button></li>
             <li><button type="button" class="cr-more-item" data-action="cilDecisions">Decisions</button></li>
@@ -3811,6 +4253,23 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
             <button type="button" class="cr-action-workspace" id="btnSave">${ico.save}<span>Sync</span></button>
             <button type="button" class="cr-action-workspace" id="btnRestore">${ico.history}<span>Restore</span></button>
           </div>
+        </div>
+        <div class="cr-more-section">
+          <span class="cr-more-section-k">LLM (optional)</span>
+          <section class="cr-section" id="crSecCilAi">
+            <div class="cr-module-card cr-module-card--intelligence">
+              <div class="cr-module-card-body cr-v22-fields">
+                <div class="cr-v22-row"><span class="cr-psb-k">Status</span><p id="v22CilAiStatus" class="cr-graph-line">—</p></div>
+                <div class="cr-v22-row"><span class="cr-psb-k">Provider / model</span><p id="v22CilAiProvider" class="cr-graph-line">—</p></div>
+                <div class="cr-v22-row"><span class="cr-psb-k">Modules</span><p id="v22CilAiModules" class="cr-graph-muted">—</p></div>
+                <div class="cr-v22-row"><span class="cr-psb-k">Intent router</span><p id="v22CilAiRouter" class="cr-graph-muted">—</p></div>
+                <p id="v22CilAiWarn" class="cr-byok-warn" hidden></p>
+                <div class="cr-more-workspace" style="margin-top:8px">
+                  <button type="button" class="cr-action-workspace" id="btnCilAiConfigure">Configure LLM</button>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </details>
@@ -3927,8 +4386,13 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
         <button type="button" class="cr-overlay-close" id="crOverlayClose" aria-label="Close">×</button>
     </div>
       <div id="crOverlayBody"></div>
-      <div class="cr-overlay-foot">
+      <div class="cr-overlay-foot" id="crOverlayFoot">
         <button type="button" class="cr-primary" id="crOverlayContinue">Continue</button>
+        <div class="cr-dr-actions" id="crOverlayDecisionActions" hidden>
+          <button type="button" class="cr-primary" id="crDrAccept">Accept Decision</button>
+          <button type="button" id="crDrEdit">Edit</button>
+          <button type="button" id="crDrIgnore">Ignore</button>
+        </div>
       </div>
       </div>
     </div>
@@ -4045,8 +4509,9 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     const crOverlayBackdrop = document.getElementById('crOverlayBackdrop');
     const crOverlayContinue = document.getElementById('crOverlayContinue');
     const homeHealthLine = document.getElementById('homeHealthLine');
-    const btnHomeHealthReview = document.getElementById('btnHomeHealthReview');
-    const btnHomeHealthTimeline = document.getElementById('btnHomeHealthTimeline');
+    const homeHealthPct = document.getElementById('homeHealthPct');
+    const crLiveStatus = document.getElementById('crLiveStatus');
+    const crLiveStatusText = document.getElementById('crLiveStatusText');
     const crGovBanner = document.getElementById('crGovBanner');
     const crGovBannerDismiss = document.getElementById('crGovBannerDismiss');
     const crGovDecision = document.getElementById('crGovDecision');
@@ -4068,6 +4533,29 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     let activeGovAlert = null;
     let govAlertQueue = [];
     let govAlertIndex = 0;
+    const crDecisionReview = document.getElementById('crDecisionReview');
+    const crRetLine = document.getElementById('crRetLine');
+    const crRetSub = document.getElementById('crRetSub');
+    const crRetDec = document.getElementById('crRetDec');
+    const crRetCon = document.getElementById('crRetCon');
+    const crRetEvo = document.getElementById('crRetEvo');
+    const crRetMeta = document.getElementById('crRetMeta');
+    const btnRetRefresh = document.getElementById('btnRetRefresh');
+    const btnRetCopy = document.getElementById('btnRetCopy');
+    const crDrBadge = document.getElementById('crDrBadge');
+    const crDrMenuBadge = document.getElementById('crDrMenuBadge');
+    const crDrList = document.getElementById('crDrList');
+    const crDrEmpty = document.getElementById('crDrEmpty');
+    const crDrTitle = document.getElementById('crDrTitle');
+    const crDrSummary = document.getElementById('crDrSummary');
+    const btnDrReview = document.getElementById('btnDrReview');
+    const btnDrDetect = document.getElementById('btnDrDetect');
+    const crOverlayDecisionActions = document.getElementById('crOverlayDecisionActions');
+    const crOverlayFoot = document.getElementById('crOverlayFoot');
+    const crDrAccept = document.getElementById('crDrAccept');
+    const crDrEdit = document.getElementById('crDrEdit');
+    const crDrIgnoreBtn = document.getElementById('crDrIgnore');
+    let activeDecisionReviewId = null;
     const graphMetaEl = document.getElementById('graphMeta');
     const graphUnderstandingEl = document.getElementById('graphUnderstanding');
     const graphProblemEl = document.getElementById('graphProblem');
@@ -4178,7 +4666,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     const crExportProgress = document.getElementById('crExportProgress');
     const crExportProgressBar = document.getElementById('crExportProgressBar');
     const crExportProgressLabel = document.getElementById('crExportProgressLabel');
-    const exportLabelSnapshot = 'Context';
+    const exportLabelSnapshot = 'Transfer';
 
     function setExportBusy(busy) {
       exportBusy = busy;
@@ -4539,10 +5027,185 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       }
     }
 
-    function paintHomeHealth(panel) {
+    function paintContextCheck(el, count, singular, plural) {
+      if (!el) return;
+      const label = count === 1 ? singular : plural || singular + 's';
+      el.classList.toggle('cr-context-check--on', count > 0);
+      el.classList.toggle('cr-context-check--off', count === 0);
+      el.textContent = count > 0 ? '\u2713 ' + count + ' ' + label : label;
+    }
+
+    function paintRetrievalStatus(panel) {
+      const p = panel || { ready: false, line: 'Context not prepared yet', domains: [], risk: 'low', counts: {} };
+      const counts = p.counts || {};
+      if (crRetLine) {
+        crRetLine.textContent = p.ready
+          ? 'Ready — AI has project background'
+          : (p.line || 'Preparing project context…');
+      }
+      if (crRetSub) {
+        crRetSub.hidden = !p.ready && !counts.total;
+      }
+      paintContextCheck(crRetDec, counts.decisions || 0, 'decision', 'decisions');
+      paintContextCheck(crRetCon, counts.constraints || 0, 'constraint', 'constraints');
+      paintContextCheck(crRetEvo, counts.evolution || 0, 'evolution', 'evolution');
+      if (crRetMeta) {
+        const bits = [];
+        if (p.domains && p.domains.length) bits.push('Domains: ' + p.domains.join(', '));
+        if (p.risk && p.risk !== 'low') bits.push('Risk: ' + p.risk);
+        if (p.budgetUsed != null && p.budgetLimit != null) {
+          bits.push('~' + p.budgetUsed + '/' + p.budgetLimit + ' tokens');
+        }
+        crRetMeta.textContent = bits.join(' · ');
+        crRetMeta.hidden = !bits.length;
+      }
+    }
+
+    function paintLiveStatus(retrieval, review) {
+      if (!crLiveStatus || !crLiveStatusText) return;
+      const pending = review && review.count > 0;
+      const critical = review && (review.criticalCount || 0) > 0;
+      const ready = retrieval && retrieval.ready;
+      if (pending) {
+        crLiveStatus.className =
+          'cr-live-status ' + (critical ? 'cr-live-status--review' : 'cr-live-status--review');
+        crLiveStatusText.textContent =
+          (critical ? '\u26a0 ' : '') +
+          review.count +
+          ' change' +
+          (review.count === 1 ? '' : 's') +
+          ' need' +
+          (review.count === 1 ? 's' : '') +
+          ' your confirmation';
+      } else if (ready) {
+        crLiveStatus.className = 'cr-live-status cr-live-status--active';
+        crLiveStatusText.textContent = 'Context active — project background loaded for AI';
+      } else {
+        crLiveStatus.className = 'cr-live-status cr-live-status--idle';
+        crLiveStatusText.textContent = 'Waiting for project context…';
+      }
+    }
+
+    function paintDecisionReview(panel) {
+      const p = panel || { count: 0, highOrCritical: 0, criticalCount: 0, items: [] };
+      const count = p.count || 0;
+      const high = p.highOrCritical || 0;
+      const critical = p.criticalCount || 0;
+      if (crDecisionReview) {
+        crDecisionReview.hidden = false;
+        crDecisionReview.classList.toggle('cr-decision-review--alert', count > 0);
+        crDecisionReview.classList.toggle('cr-decision-review--critical', critical > 0);
+      }
+      if (crDrSummary) {
+        if (count === 0) {
+          crDrSummary.textContent = 'No pending changes';
+        } else if (critical > 0) {
+          crDrSummary.textContent =
+            '\u26a0 ' + critical + ' important change' + (critical === 1 ? '' : 's') + ' need confirmation';
+        } else {
+          crDrSummary.textContent =
+            count + ' change' + (count === 1 ? '' : 's') + ' waiting for your review';
+        }
+      }
+      if (btnDrReview) {
+        btnDrReview.hidden = count === 0;
+      }
+      if (crDrBadge) {
+        if (high > 0) {
+          crDrBadge.hidden = false;
+          crDrBadge.textContent = String(high);
+          crDrBadge.classList.toggle('cr-dr-badge--critical', critical > 0);
+          crDrBadge.classList.toggle('cr-dr-badge--high', critical === 0);
+        } else if (count > 0) {
+          crDrBadge.hidden = false;
+          crDrBadge.textContent = String(count);
+          crDrBadge.classList.remove('cr-dr-badge--critical', 'cr-dr-badge--high');
+        } else {
+          crDrBadge.hidden = true;
+        }
+      }
+      if (crDrMenuBadge) {
+        if (high > 0) {
+          crDrMenuBadge.hidden = false;
+          crDrMenuBadge.textContent = String(high);
+          crDrMenuBadge.classList.toggle('cr-dr-badge--critical', critical > 0);
+          crDrMenuBadge.classList.toggle('cr-dr-badge--high', critical === 0);
+        } else if (count > 0) {
+          crDrMenuBadge.hidden = false;
+          crDrMenuBadge.textContent = String(count);
+          crDrMenuBadge.classList.remove('cr-dr-badge--critical', 'cr-dr-badge--high');
+        } else {
+          crDrMenuBadge.hidden = true;
+        }
+      }
+      if (crDrTitle) {
+        crDrTitle.textContent =
+          count === 0
+            ? 'Architectural changes appear here after AI edits'
+            : count + ' pending · tap an item or Review';
+      }
+      if (crDrEmpty) {
+        crDrEmpty.hidden = count > 0;
+      }
+      if (!crDrList) return;
+      crDrList.innerHTML = '';
+      const items = p.items || [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cr-dr-item';
+        btn.setAttribute('data-pending-id', item.id);
+        const title = document.createElement('p');
+        title.className = 'cr-dr-item-title';
+        title.textContent = item.title || item.domain;
+        const meta = document.createElement('p');
+        meta.className = 'cr-dr-item-meta';
+        const sev = document.createElement('span');
+        sev.className = 'cr-dr-sev cr-dr-sev--' + (item.severity || 'NORMAL');
+        sev.textContent = item.severity || 'NORMAL';
+        meta.appendChild(sev);
+        meta.appendChild(
+          document.createTextNode(
+            ' · ' +
+              (item.before || 'none') +
+              ' → ' +
+              (item.after || 'none') +
+              ' · ' +
+              Math.round((item.confidence || 0) * 100) +
+              '%',
+          ),
+        );
+        btn.appendChild(title);
+        btn.appendChild(meta);
+        btn.addEventListener('click', function () {
+          vscode.postMessage({ type: 'decisionReviewSelect', pendingId: item.id });
+        });
+        li.appendChild(btn);
+        crDrList.appendChild(li);
+      }
+    }
+
+    function paintHomeHealth(alerts, v22) {
+      const score =
+        v22 && v22.intelligence && v22.intelligence.knowledgeHealthScore != null
+          ? v22.intelligence.knowledgeHealthScore
+          : null;
+      if (homeHealthPct) {
+        homeHealthPct.textContent = score != null ? score + '% valid' : '—';
+      }
       if (!homeHealthLine) return;
-      const n = panel && panel.totalCount ? panel.totalCount : 0;
-      const top = panel && panel.topAlert ? panel.topAlert : null;
+      const n = alerts && alerts.totalCount ? alerts.totalCount : 0;
+      const top = alerts && alerts.topAlert ? alerts.topAlert : null;
+      if (score != null && n === 0) {
+        homeHealthLine.textContent = 'Tracked decisions look healthy';
+        return;
+      }
+      if (score != null && n > 0) {
+        homeHealthLine.textContent = n + ' decision' + (n === 1 ? '' : 's') + ' need attention';
+        return;
+      }
       if (!n) {
         homeHealthLine.textContent = 'All tracked decisions look healthy';
         return;
@@ -4551,7 +5214,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       homeHealthLine.textContent =
         n === 1
           ? '1 decision needs check — ' + title
-          : n + ' historical decisions need check — e.g. ' + title;
+          : n + ' historical decisions need check';
     }
 
     function paintGovernanceBanner(panel) {
@@ -4787,6 +5450,7 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       }
       if (!jsonEq(prev.v22View, s.v22View)) {
         paintV22Delta(prev.v22View || null, s.v22View || null);
+        paintHomeHealth(s.governanceAlerts || null, s.v22View || null);
       }
       if (!jsonEq(prev.intentGraph, s.intentGraph)) {
         paintGraphPanel(s.intentGraph || null);
@@ -4805,7 +5469,15 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       }
       if (!jsonEq(prev.governanceAlerts, s.governanceAlerts)) {
         paintGovernanceBanner(s.governanceAlerts || null);
-        paintHomeHealth(s.governanceAlerts || null);
+        paintHomeHealth(s.governanceAlerts || null, s.v22View || null);
+      }
+      if (!jsonEq(prev.decisionReview, s.decisionReview)) {
+        paintDecisionReview(s.decisionReview || null);
+        paintLiveStatus(s.retrievalStatus || null, s.decisionReview || null);
+      }
+      if (!jsonEq(prev.retrievalStatus, s.retrievalStatus)) {
+        paintRetrievalStatus(s.retrievalStatus || null);
+        paintLiveStatus(s.retrievalStatus || null, s.decisionReview || null);
       }
       bumpTrackStatus(s);
     }
@@ -4824,7 +5496,10 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
       paintUnderstandingPanel(s.understandingPanel || null);
       paintConflictsPanel(s.stateConflicts || null);
       paintGovernanceBanner(s.governanceAlerts || null);
-      paintHomeHealth(s.governanceAlerts || null);
+      paintHomeHealth(s.governanceAlerts || null, s.v22View || null);
+      paintDecisionReview(s.decisionReview || null);
+      paintRetrievalStatus(s.retrievalStatus || null);
+      paintLiveStatus(s.retrievalStatus || null, s.decisionReview || null);
       bumpTrackStatus(s);
     }
 
@@ -5434,11 +6109,19 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
 
     function closeOverlayPanel() {
       if (crOverlay) crOverlay.hidden = true;
+      activeDecisionReviewId = null;
+      if (crOverlayDecisionActions) crOverlayDecisionActions.hidden = true;
+      if (crOverlayContinue) crOverlayContinue.hidden = false;
+      if (crOverlayFoot) crOverlayFoot.classList.remove('cr-overlay-foot--decision');
     }
 
     function renderOverlay(overlay) {
       if (!crOverlay || !crOverlayBody || !crOverlayTitle || !overlay) return;
       crOverlayBody.innerHTML = '';
+      activeDecisionReviewId = null;
+      if (crOverlayDecisionActions) crOverlayDecisionActions.hidden = true;
+      if (crOverlayContinue) crOverlayContinue.hidden = false;
+      if (crOverlayFoot) crOverlayFoot.classList.remove('cr-overlay-foot--decision');
       if (overlay.kind === 'governance') {
         crOverlayTitle.textContent = 'Governance overview';
         appendOverlayRow(crOverlayBody, 'Constitution', overlay.constitutionLoaded ? 'Loaded' : 'Missing');
@@ -5478,6 +6161,41 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
         if (overlay.reasonChain && overlay.reasonChain.length) {
           appendOverlayList(crOverlayBody, 'Why?', overlay.reasonChain);
         }
+      } else if (overlay.kind === 'decision-review') {
+        const pend = overlay.pending || {};
+        activeDecisionReviewId = pend.id || null;
+        crOverlayTitle.textContent = overlay.title || 'Decision Review';
+        if (overlay.subtitle) {
+          appendOverlayRow(crOverlayBody, 'Meta', overlay.subtitle);
+        }
+        appendOverlayRow(crOverlayBody, 'Detected', 'State Transition');
+        appendOverlayRow(
+          crOverlayBody,
+          (pend.domain || 'Domain'),
+          (pend.before || 'none') + ' → ' + (pend.after || 'none'),
+        );
+        appendOverlayRow(crOverlayBody, 'Severity', pend.severity || 'NORMAL', riskClass(pend.severity));
+        appendOverlayRow(
+          crOverlayBody,
+          'Confidence',
+          Math.round((pend.confidence || 0) * 100) + '%',
+        );
+        if (pend.affectedFiles && pend.affectedFiles.length) {
+          appendOverlayList(crOverlayBody, 'Affected', pend.affectedFiles);
+        }
+        appendOverlayRow(crOverlayBody, 'Possible Why', pend.why || '—');
+        if (pend.alternatives && pend.alternatives.length) {
+          appendOverlayList(crOverlayBody, 'Alternatives', pend.alternatives);
+        }
+        if (pend.tradeoffs && pend.tradeoffs.length) {
+          appendOverlayList(crOverlayBody, 'Tradeoffs', pend.tradeoffs);
+        }
+        if (pend.evidence && pend.evidence.length) {
+          appendOverlayList(crOverlayBody, 'Evidence', pend.evidence);
+        }
+        if (crOverlayContinue) crOverlayContinue.hidden = true;
+        if (crOverlayDecisionActions) crOverlayDecisionActions.hidden = false;
+        if (crOverlayFoot) crOverlayFoot.classList.add('cr-overlay-foot--decision');
       } else if (overlay.kind === 'cil') {
         crOverlayTitle.textContent = overlay.title || 'CIL';
         if (overlay.subtitle) {
@@ -5532,14 +6250,9 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     if (crOverlayClose) crOverlayClose.addEventListener('click', closeOverlayPanel);
-    if (btnHomeHealthReview) {
-      btnHomeHealthReview.addEventListener('click', function () {
-        vscode.postMessage({ type: 'cilReview' });
-      });
-    }
-    if (btnHomeHealthTimeline) {
-      btnHomeHealthTimeline.addEventListener('click', function () {
-        vscode.postMessage({ type: 'cilTimeline' });
+    if (btnDrReview) {
+      btnDrReview.addEventListener('click', function () {
+        vscode.postMessage({ type: 'decisionReviewOpen' });
       });
     }
     if (crGovBannerDismiss) {
@@ -5594,6 +6307,42 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
     }
     if (crOverlayBackdrop) crOverlayBackdrop.addEventListener('click', closeOverlayPanel);
     if (crOverlayContinue) crOverlayContinue.addEventListener('click', closeOverlayPanel);
+    if (btnDrDetect) {
+      btnDrDetect.addEventListener('click', function () {
+        vscode.postMessage({ type: 'decisionReviewDetect' });
+      });
+    }
+    if (btnRetRefresh) {
+      btnRetRefresh.addEventListener('click', function () {
+        vscode.postMessage({ type: 'retrievalRefresh' });
+      });
+    }
+    if (btnRetCopy) {
+      btnRetCopy.addEventListener('click', function () {
+        vscode.postMessage({ type: 'retrievalCopy' });
+      });
+    }
+    if (crDrAccept) {
+      crDrAccept.addEventListener('click', function () {
+        if (!activeDecisionReviewId) return;
+        vscode.postMessage({ type: 'decisionReviewAccept', pendingId: activeDecisionReviewId });
+        closeOverlayPanel();
+      });
+    }
+    if (crDrEdit) {
+      crDrEdit.addEventListener('click', function () {
+        if (!activeDecisionReviewId) return;
+        vscode.postMessage({ type: 'decisionReviewEdit', pendingId: activeDecisionReviewId });
+        closeOverlayPanel();
+      });
+    }
+    if (crDrIgnoreBtn) {
+      crDrIgnoreBtn.addEventListener('click', function () {
+        if (!activeDecisionReviewId) return;
+        vscode.postMessage({ type: 'decisionReviewIgnore', pendingId: activeDecisionReviewId });
+        closeOverlayPanel();
+      });
+    }
 
     function renderFnTreeNode(node, depth, isLast, prefix) {
       const li = document.createElement('li');
@@ -6331,6 +7080,11 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
         updateExportProgress(msg);
         return;
       }
+      if (msg.type === 'retrievalStatus') {
+        paintRetrievalStatus(msg.payload || null);
+        paintLiveStatus(msg.payload || null, lastState && lastState.decisionReview ? lastState.decisionReview : null);
+        return;
+      }
       if (msg.type !== 'state') return;
       setBootLoading(msg.state);
       const s = msg.state;
@@ -6367,7 +7121,10 @@ export class ContoraSidebarProvider implements vscode.WebviewViewProvider {
         paintUnderstandingPanel(null);
         paintConflictsPanel(null);
         paintGovernanceBanner(null);
-        paintHomeHealth(null);
+        paintHomeHealth(null, null);
+        paintDecisionReview(null);
+        paintRetrievalStatus(null);
+        paintLiveStatus(null, null);
         bumpTrackStatus(null);
         return;
       }

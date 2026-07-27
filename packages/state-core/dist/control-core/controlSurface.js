@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ContoriumControlSurface = void 0;
 exports.createControlSurface = createControlSurface;
@@ -93,6 +126,80 @@ class ContoriumControlSurface {
                 governance_ready: true,
             },
         };
+    }
+    /** Detect project-state transitions and enqueue pending decisions. */
+    async detectTransition(opts) {
+        const { runDecisionEvolutionDetect, publishGitWorkingTreeChanges, } = await Promise.resolve().then(() => __importStar(require('../intelligence/decision-evolution/index.js')));
+        if (this.source === 'cli' || this.source === 'mcp') {
+            await publishGitWorkingTreeChanges(this.workspaceRoot, this.source).catch(() => undefined);
+        }
+        const result = await runDecisionEvolutionDetect(this.workspaceRoot, {
+            source: this.source,
+            sessionId: opts?.sessionId,
+            force: opts?.force,
+        });
+        return { ...this.ctx(), loop: 'detect_transition', result };
+    }
+    /**
+     * Create / refresh Decision Review queue (Candidate → Pending).
+     * Runs detect when empty so createReview is not list-only.
+     */
+    async createReview() {
+        const { createDecisionReview, inspectPendingDecisions, runDecisionEvolutionDetect, } = await Promise.resolve().then(() => __importStar(require('../intelligence/decision-evolution/index.js')));
+        let listed = await inspectPendingDecisions(this.workspaceRoot, 'waiting_review');
+        if (!listed.count) {
+            await runDecisionEvolutionDetect(this.workspaceRoot, {
+                source: this.source,
+                force: false,
+            });
+            listed = await inspectPendingDecisions(this.workspaceRoot, 'waiting_review');
+        }
+        const result = await createDecisionReview(this.workspaceRoot);
+        return {
+            ...this.ctx(),
+            loop: 'create_review',
+            result: { ...result, count: listed.count, pending: listed.pending },
+        };
+    }
+    /** Human-confirmed Accept Decision into ADR history. */
+    async commitDecision(input) {
+        const { acceptDecision } = await Promise.resolve().then(() => __importStar(require('../intelligence/decision-evolution/index.js')));
+        const result = await acceptDecision(this.workspaceRoot, {
+            ...input,
+            source: this.source,
+        });
+        await (0, internalApi_js_1.refreshProjectCognitive)(this.workspaceRoot).catch(() => undefined);
+        return { ...this.ctx(), loop: 'commit_decision', result };
+    }
+    /** Decline a pending decision (human). */
+    async ignoreDecision(pendingId) {
+        const { ignoreDecision } = await Promise.resolve().then(() => __importStar(require('../intelligence/decision-evolution/index.js')));
+        const result = await ignoreDecision(this.workspaceRoot, pendingId);
+        return { ...this.ctx(), loop: 'create_review', result: { ignored: !!result, pending: result } };
+    }
+    /** Read Decision Evolution Graph + waiting pending overlay. */
+    async evolveDecision() {
+        const { getDecisionEvolution } = await Promise.resolve().then(() => __importStar(require('../intelligence/decision-evolution/index.js')));
+        const result = await getDecisionEvolution(this.workspaceRoot);
+        return { ...this.ctx(), loop: 'evolve_decision', result };
+    }
+    /**
+     * Retrieval Intelligence — prepare minimal correct context for current AI task.
+     * Does not modify decisions; read-only packaging.
+     */
+    async prepareContext(input) {
+        const { retrieveContext } = await Promise.resolve().then(() => __importStar(require('../intelligence/retrieval/index.js')));
+        const result = await retrieveContext(this.workspaceRoot, {
+            source: this.source,
+            mode: input?.mode ?? 'execution',
+            intent: input?.intent ?? 'modify',
+            taskContext: {
+                text: input?.text,
+                files: input?.files,
+            },
+            budget: input?.budget,
+        });
+        return { ...this.ctx(), loop: 'prepare_context', result };
     }
 }
 exports.ContoriumControlSurface = ContoriumControlSurface;

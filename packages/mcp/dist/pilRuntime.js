@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readStateJson, readWorkspaceStatus, readProjectBuiltState, readIntentGraphVNext, readGovernanceDecision, readDecisionProvenanceGraph, readProjectEvolutionTimeline, readProjectGraph, readConfidenceIndex, queryConfidenceIndex, readWhyLayer, readProjectIntelligenceHealth, deriveProjectIntelligenceHealth, readDecisionLog, loadTransferExportInput, buildTransferContextSnapshot, buildFullIntelligenceMarkdown, formatTransferContextMarkdown, toTransferContextPayload, estimateGovernanceTokens, getProjectHandoff, captureProjectFocus, captureProjectNote, captureProjectDecision, retrieveImpact, retrieveEvolution, retrieveProvenance, } from '@contora/state-core';
+import { readStateJson, readWorkspaceStatus, readProjectBuiltState, readIntentGraphVNext, readGovernanceDecision, readDecisionProvenanceGraph, readProjectEvolutionTimeline, readProjectGraph, readConfidenceIndex, queryConfidenceIndex, readWhyLayer, readProjectIntelligenceHealth, deriveProjectIntelligenceHealth, readDecisionLog, loadTransferExportInput, buildTransferContextSnapshot, buildFullIntelligenceMarkdown, formatTransferContextMarkdown, toTransferContextPayload, estimateGovernanceTokens, getProjectHandoff, captureProjectFocus, captureProjectNote, captureProjectDecision, retrieveImpact, retrieveEvolution, retrieveProvenance, runDecisionEvolutionDetect, inspectPendingDecisions, getDecisionEvolution, commitPendingDecision, ignorePendingDecision, reviewDecision, publishGitWorkingTreeChanges, publishChangeEvent, retrieveContext, explainRetrieval, } from '@contora/state-core';
 function textResult(data) {
     return {
         content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
@@ -258,5 +258,238 @@ export function registerPilRuntimeTools(server, resolveRoot) {
         const root = override ? override : await resolveRoot();
         const result = await captureProjectDecision(root, { selected, reason, intent_id, decision_id });
         return textResult(result);
+    });
+    // ── Decision Evolution Pipeline ───────────────────────────────────────────
+    server.registerTool('run_decision_evolution', {
+        description: '[PIL · Evolution] Detect project-state transitions and enqueue pending decisions for human review. Does NOT auto-commit. Call after significant architectural changes or sync. Ingests git working-tree changes as ChangeEvents first.',
+        inputSchema: workspaceRootSchema.extend({
+            force: z.boolean().optional().describe('Re-run even if fingerprint unchanged'),
+            sessionId: z.string().optional().describe('Optional task/session id for provenance'),
+            skip_git_ingest: z.boolean().optional().describe('Skip git→ChangeEvent ingest'),
+        }),
+    }, async ({ workspaceRoot: override, force, sessionId, skip_git_ingest }) => {
+        const root = override ? override : await resolveRoot();
+        if (!skip_git_ingest) {
+            await publishGitWorkingTreeChanges(root, 'mcp').catch(() => []);
+        }
+        const result = await runDecisionEvolutionDetect(root, {
+            source: 'mcp',
+            force: force === true,
+            sessionId,
+        });
+        return textResult(result);
+    });
+    server.registerTool('note_change_event', {
+        description: '[PIL · Evolution] Record a file ChangeEvent into the active Task Session (MCP tool-result bridge). Prefer after write/edit tools; does not Accept Decision.',
+        inputSchema: workspaceRootSchema.extend({
+            path: z.string().min(1).describe('Workspace-relative file path'),
+            action: z.enum(['create', 'modify', 'delete', 'rename']).default('modify'),
+        }),
+    }, async ({ workspaceRoot: override, path: filePath, action }) => {
+        const root = override ? override : await resolveRoot();
+        const event = await publishChangeEvent(root, {
+            path: filePath,
+            action: action ?? 'modify',
+            source: 'mcp',
+        });
+        return textResult({ workspaceRoot: root, event });
+    });
+    server.registerTool('inspect_pending_decisions', {
+        description: '[PIL · Inspect · Prefer] List pending decisions awaiting human review (.contora/lifecycle/pending-decisions/). AI may read; must NOT auto-commit.',
+        inputSchema: workspaceRootSchema.extend({
+            status: z
+                .enum([
+                'waiting_review',
+                'pending',
+                'committed',
+                'accepted',
+                'ignored',
+                'edited',
+                'detected',
+                'all',
+            ])
+                .optional()
+                .describe('Filter; default waiting_review (alias: pending)'),
+        }),
+    }, async ({ workspaceRoot: override, status }) => {
+        const root = override ? override : await resolveRoot();
+        const result = await inspectPendingDecisions(root, status ?? 'waiting_review');
+        return textResult(result);
+    });
+    server.registerTool('review_pending_decisions', {
+        description: '[Legacy alias · prefer inspect_pending_decisions] Same as inspect_pending_decisions(status=waiting_review).',
+        inputSchema: workspaceRootSchema,
+    }, async ({ workspaceRoot: override }) => {
+        const root = override ? override : await resolveRoot();
+        return textResult(await inspectPendingDecisions(root, 'waiting_review'));
+    });
+    server.registerTool('review_decisions', {
+        description: '[PIL · Lifecycle · Prefer] Review pending decision queue or one pending_id. AI may read; must NOT auto-accept. Prefer before commit_decision.',
+        inputSchema: workspaceRootSchema.extend({
+            pending_id: z.string().optional().describe('Optional pending id; omit to get top of queue'),
+        }),
+    }, async ({ workspaceRoot: override, pending_id }) => {
+        const root = override ? override : await resolveRoot();
+        return textResult(await reviewDecision(root, pending_id));
+    });
+    server.registerTool('commit_decision', {
+        description: '[PIL · Capture · Write] Accept Decision — promotes a pending decision into ADR (.contora/decisions/). Reasoning State accept (not Git commit). REQUIRES user_confirmed=true after explicit human confirmation. Agents must NOT auto-accept.',
+        inputSchema: workspaceRootSchema.extend({
+            pending_id: z.string().min(1).describe('Pending decision id from inspect_pending_decisions'),
+            user_confirmed: z
+                .boolean()
+                .describe('Must be true — user explicitly confirmed Accept Decision in this turn'),
+            decision: z.string().optional().describe('Override decision title'),
+            why: z.string().optional().describe('Override why / reason'),
+            alternatives: z.array(z.string()).optional(),
+            tradeoffs: z.array(z.string()).optional(),
+            impact: z.array(z.string()).optional(),
+        }),
+    }, async ({ workspaceRoot: override, pending_id, user_confirmed, decision, why, alternatives, tradeoffs, impact, }) => {
+        if (user_confirmed !== true) {
+            return textResult({
+                ok: false,
+                error: 'commit_decision refused: user_confirmed must be true. Inspect/review only until the human explicitly Accepts.',
+            });
+        }
+        const root = override ? override : await resolveRoot();
+        const result = await commitPendingDecision(root, {
+            pending_id,
+            decision,
+            why,
+            alternatives,
+            tradeoffs,
+            impact,
+            source: 'mcp',
+        });
+        return textResult(result);
+    });
+    server.registerTool('ignore_pending_decision', {
+        description: '[PIL · Write] Mark a pending decision as ignored after human decline. Requires pending_id.',
+        inputSchema: workspaceRootSchema.extend({
+            pending_id: z.string().min(1).describe('Pending decision id'),
+        }),
+    }, async ({ workspaceRoot: override, pending_id }) => {
+        const root = override ? override : await resolveRoot();
+        const result = await ignorePendingDecision(root, pending_id);
+        return textResult({
+            workspaceRoot: root,
+            ignored: !!result,
+            pending: result,
+        });
+    });
+    server.registerTool('get_decision_evolution', {
+        description: '[PIL · Evolution · Prefer] Decision Evolution Graph + waiting pending + project-state fingerprint. How the project evolved decision-by-decision.',
+        inputSchema: workspaceRootSchema,
+    }, async ({ workspaceRoot: override }) => {
+        const root = override ? override : await resolveRoot();
+        return textResult(await getDecisionEvolution(root));
+    });
+    // ── Retrieval Intelligence ────────────────────────────────────────────────
+    server.registerTool('get_project_context', {
+        description: '[PIL · Retrieval] Project background context for questions and exploration (decisions, constraints, evolution, state). For pre-edit agent work use prepare_execution_context instead. Read-only — does not Accept Decision.',
+        inputSchema: workspaceRootSchema.extend({
+            task: z.string().optional().describe('What the agent is about to do'),
+            files: z.array(z.string()).optional().describe('Files in focus'),
+            intent: z
+                .enum(['modify', 'debug', 'explain', 'design', 'review', 'unknown'])
+                .optional()
+                .describe('Task intent; default modify'),
+            mode: z
+                .enum(['context', 'handoff', 'intelligence', 'history', 'execution'])
+                .optional()
+                .describe('Retrieval mode; default context (background query). Use prepare_execution_context before edits.'),
+            budget: z.number().int().positive().optional().describe('Soft token budget (default 4000)'),
+        }),
+    }, async ({ workspaceRoot: override, task, files, intent, mode, budget }) => {
+        const root = override ? override : await resolveRoot();
+        const resolvedMode = mode ?? 'context';
+        const pkg = await retrieveContext(root, {
+            source: 'mcp',
+            mode: resolvedMode,
+            intent: intent ?? 'explain',
+            taskContext: { text: task, files },
+            budget,
+        });
+        return textResult({
+            workspaceRoot: root,
+            id: pkg.id,
+            mode: resolvedMode,
+            markdown: pkg.markdown,
+            domains: pkg.project_context.domains,
+            plan: pkg.plan,
+            item_count: pkg.items.length,
+            items: pkg.items.map((i) => ({
+                id: i.id,
+                type: i.type,
+                title: i.title,
+                domain: i.domain,
+                score: i.score,
+                stale: i.stale,
+            })),
+            budget: pkg.budget,
+            explain: pkg.explain,
+        });
+    });
+    server.registerTool('prepare_execution_context', {
+        description: '[PIL · Retrieval · Prefer] Prepare minimal must-know context before the agent executes a task (Analyzer → Risk → Retrieval → Budget). Call immediately before architecture-sensitive edits. Read-only — does not Accept Decision.',
+        inputSchema: workspaceRootSchema.extend({
+            task: z.string().min(1).describe('What the agent is about to do'),
+            files: z.array(z.string()).optional().describe('Files in focus'),
+            intent: z
+                .enum(['modify', 'debug', 'explain', 'design', 'review', 'unknown'])
+                .optional()
+                .describe('Task intent; default modify'),
+            budget: z.number().int().positive().optional().describe('Soft token budget (default 4000)'),
+        }),
+    }, async ({ workspaceRoot: override, task, files, intent, budget }) => {
+        const root = override ? override : await resolveRoot();
+        const pkg = await retrieveContext(root, {
+            source: 'mcp',
+            mode: 'execution',
+            intent: intent ?? 'modify',
+            taskContext: { text: task, files },
+            budget,
+        });
+        return textResult({
+            status: 'Execution Context Ready',
+            workspaceRoot: root,
+            task,
+            ready: pkg.trigger?.need_retrieval !== false,
+            trigger: pkg.trigger,
+            domains: pkg.project_context.domains,
+            risk_signals: pkg.project_context.signals.filter((s) => /risk|constraint|stale|critical/i.test(s)),
+            markdown: pkg.markdown,
+            plan: pkg.plan,
+            item_count: pkg.items.length,
+            items: pkg.items.map((i) => ({
+                id: i.id,
+                type: i.type,
+                title: i.title,
+                domain: i.domain,
+                score: i.score,
+                stale: i.stale,
+                provenance: i.provenance,
+            })),
+            budget: pkg.budget,
+            explain: pkg.explain,
+        });
+    });
+    server.registerTool('explain_context', {
+        description: '[PIL · Retrieval] Explain why specific context items were included for a task. Read-only.',
+        inputSchema: workspaceRootSchema.extend({
+            task: z.string().optional().describe('Task / question text'),
+            files: z.array(z.string()).optional(),
+            intent: z
+                .enum(['modify', 'debug', 'explain', 'design', 'review', 'unknown'])
+                .optional(),
+        }),
+    }, async ({ workspaceRoot: override, task, files, intent }) => {
+        const root = override ? override : await resolveRoot();
+        return textResult(await explainRetrieval(root, {
+            source: 'mcp',
+            intent: intent ?? 'explain',
+            taskContext: { text: task, files },
+        }));
     });
 }

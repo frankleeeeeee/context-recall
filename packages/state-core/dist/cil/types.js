@@ -1,7 +1,7 @@
 "use strict";
 /**
  * Cognitive Interaction Layer (CIL) v3 — user-facing cognition over AI PIL storage.
- * @see docs/CIL_V3.md
+ * @see docs/CIL.md
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.COGNITIVE_HEALTH_SCHEMA = exports.KNOWLEDGE_ENTITY_SCHEMA = exports.PROJECT_SNAPSHOT_SCHEMA = exports.DECISION_GRAPH_SCHEMA = exports.CIL_INDEX_SCHEMA = exports.ADR_RECORD_SCHEMA = exports.COGNITIVE_EVENT_SCHEMA = void 0;

@@ -2,6 +2,13 @@
 
 **Contorium** is a local **AI Project Intelligence Layer (PIL)** with a **Cognitive Interaction Layer (CIL v3)** on top. It preserves project understanding across Cursor, Claude Code, Codex, Gemini CLI, VS Code, and other MCP-compatible tools.
 
+**v1.3.1** adds two core modules:
+
+| Module | Role |
+|--------|------|
+| **Decision Evolution** | Detect → Review → Accept Decision → Evolution graph |
+| **Retrieval Intelligence** | Minimum correct context package before AI work |
+
 ```text
 Capture → Structure → Preserve → Retrieve → Transfer
 ```
@@ -69,6 +76,43 @@ CLI: `contorium ask` · `contorium lifecycle` · `contorium review` · MCP: `ask
 ### Governance (V4)
 
 Change review, scope resolution, decision provenance. Artifacts under `.contora/governance/`.
+
+### Decision Evolution Pipeline
+
+Closes the loop **Detect → Review → Commit → Evolution** without replacing L1–L7:
+
+```text
+Understanding → State Transition → Decision Evolution → Lifecycle → Governance → CIL Query
+```
+
+| Stage | Meaning | Artifacts |
+|-------|---------|-----------|
+| Detect | Compare `project-state` fingerprints | `.contora/state/project-state.json` · `cognitive-events/state-transition/` |
+| Review | Pending decisions (human only) | `.contora/lifecycle/pending-decisions/` |
+| Accept | Write ADR + evolution edge (**Accept Decision**, not Git commit) | `.contora/decisions/` · `evolution/decision_evolution_graph.json` |
+
+**Severity routing (IDE):** LOW hidden · NORMAL sidebar queue · HIGH sidebar + badge · CRITICAL modal (`Review` / `Later`)
+
+CLI: `contorium decisions pending|detect|commit|ignore|evolution`  
+MCP: `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `get_decision_evolution`  
+IDE: **Decision Review** home panel · Explore menu · Sync triggers detect  
+Control Surface: `detectTransition` · `createReview` · `commitDecision` · `evolveDecision`
+
+> Agents may read pending decisions; they must not auto-accept without explicit user confirmation.
+
+### Retrieval Intelligence
+
+Delivers Decision Evolution intelligence to AI **before** work starts:
+
+```text
+Intent → Analyze → Route → Multi-source Retrieve → Rank → Context Package
+```
+
+CLI: `contorium context build|inspect|explain|search|reindex` · `contorium inspect` · `contorium explain <topic>`  
+MCP: `prepare_execution_context` · `get_project_context` · `explain_context`  
+IDE: **Project Context Ready** · Refresh · Copy for AI  
+Control Surface: `prepareContext`  
+See [RETRIEVAL.md](./RETRIEVAL.md).
 
 ### Runtime Dashboard — Cognitive State TUI
 

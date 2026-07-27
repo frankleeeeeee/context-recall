@@ -6,5 +6,7 @@ export type {
   ControlGovernanceResult,
   ControlIntentResult,
   ControlSurfaceContext,
+  ControlDecisionEvolutionResult,
+  ControlRetrievalResult,
 } from './types.js';
 export { ContoriumControlSurface, createControlSurface } from './controlSurface.js';

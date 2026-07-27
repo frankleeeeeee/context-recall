@@ -79,13 +79,18 @@ WHEN TO CALL (route by user intent)
 4) Structured reads → inspect_state · inspect_intent · inspect_decision · inspect_why · inspect_timeline · inspect_impact · inspect_health · inspect_graph · inspect_confidence · inspect_evolution · inspect_provenance
 5) Write memory → capture_focus · capture_note · capture_decision
 6) Decision validity → get_knowledge_health · get_review_queue · set_decision_lifecycle_meta
-7) History window → get_project_history(range) or get_recent_events(limit)
-8) Module focus → get_module_history / get_blast_radius (require module)
-9) Governance inject (advanced, SLOW) → inspect_cognition_ready → get_decision_context → derive_decision_provenance (once) → synthesize_context_payload. Do NOT also call run_governance_cycle / decision_snapshot / derive_decision_trace — they are aliases of the same cycle.
+7) Decision Evolution → run_decision_evolution (detect) · inspect_pending_decisions · commit_decision / Accept Decision (ONLY after user confirms) · get_decision_evolution
+   Severity: LOW hidden · NORMAL sidebar · HIGH sidebar+badge · CRITICAL popup (IDE). Agents must not auto-accept.
+8) Before architecture-sensitive edits → prepare_execution_context(task=…) · get_project_context (background) · explain_context (Retrieval Intelligence; read-only). Index rebuild: CLI contorium context reindex only — not exposed on MCP.
+9) History window → get_project_history(range) or get_recent_events(limit)
+10) Module focus → get_module_history / get_blast_radius (require module)
+11) Governance inject (advanced, SLOW) → inspect_cognition_ready → get_decision_context → derive_decision_provenance (once) → synthesize_context_payload. Do NOT also call run_governance_cycle / decision_snapshot / derive_decision_trace — they are aliases of the same cycle.
 
-PREFERRED (~20)
+PREFERRED (~24)
 ask_project · transfer_project · capture_focus · capture_note · capture_decision
 inspect_state · inspect_intent · inspect_decision · inspect_why · inspect_health
+inspect_pending_decisions · commit_decision · get_decision_evolution · run_decision_evolution
+prepare_execution_context · get_project_context · explain_context
 get_knowledge_health · get_review_queue · set_decision_lifecycle_meta
 get_next_actions · get_decisions · get_recent_events · get_project_history
 get_handoff_injection_status · confirm_handoff_injection · skip_handoff_injection

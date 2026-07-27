@@ -61,6 +61,31 @@ export interface AdrRecord {
     freshness: FreshnessLabel;
     last_verified?: string;
     superseded_by?: string;
+    /** Decision Evolution V2 — optional commit metadata */
+    tradeoffs?: string[];
+    impact?: string[];
+    /**
+     * Confidence at Accept time (0–1). Lifecycle may later adjust using
+     * age / change frequency / conflict — without Autonomously deciding.
+     */
+    confidence?: number;
+    state_transition?: {
+        domain: string;
+        before: string;
+        after: string;
+    };
+    provenance?: {
+        source: string;
+        session?: string;
+        transition_id?: string;
+        pending_id?: string;
+        candidate_id?: string;
+    };
+    /** Evidence snapshot at Accept (why Contorium raised this decision). */
+    evidence?: Array<{
+        type: string;
+        reason: string;
+    }>;
 }
 export interface DecisionGraphNode {
     id: string;

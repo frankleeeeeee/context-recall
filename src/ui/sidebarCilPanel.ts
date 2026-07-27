@@ -8,4 +8,5 @@ export interface CilOverlay {
 
 export type SidebarOverlay = import('./sidebarGovernancePanel.js').GovernanceOverviewOverlay
   | import('./sidebarGovernancePanel.js').ChangeReviewOverlay
-  | CilOverlay;
+  | CilOverlay
+  | import('../cil/decisionReviewPanel.js').DecisionReviewOverlay;

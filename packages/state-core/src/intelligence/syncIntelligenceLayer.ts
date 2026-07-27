@@ -22,4 +22,8 @@ export async function syncIntelligenceLayer(
   );
   const { syncCognitiveInteractionLayer } = await import('../cil/kernel.js');
   await syncCognitiveInteractionLayer(workspaceRoot, writer).catch(() => undefined);
+
+  // Decision Evolution: refresh project-state fingerprint; enqueue pending only on scored transitions.
+  const { runDecisionEvolutionDetect } = await import('./decision-evolution/index.js');
+  await runDecisionEvolutionDetect(workspaceRoot, { source: writer }).catch(() => undefined);
 }

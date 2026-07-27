@@ -64,11 +64,52 @@ IDE, MCP, and CLI are **equal PIL runtimes**. All share **`@contora/state-core`*
                    .contora/ (local repo)
 ```
 
+```text
+Understanding
+  ↓
+State Transition
+  ↓
+Decision Evolution
+  ↓
+Lifecycle
+  ↓
+Governance
+  ↓
+CIL Query
+```
+
 | Runtime | Primary loop | Typical user |
 |---------|--------------|--------------|
 | **IDE** | Capture → Visualize → Transfer | VS Code / Cursor developer |
 | **MCP** | Retrieve → Inspect → Transfer | Claude Code, Codex, Cursor Agent, Gemini CLI |
 | **CLI** | Inspect → Audit → Transfer | Terminal, CI, headless automation |
+
+### Decision Evolution (Detect → Review → Commit)
+
+Architectural state changes become **pending decisions**; only humans commit them into ADR history.
+
+```bash
+contorium decisions detect
+contorium decisions pending
+contorium decisions commit 1
+contorium decisions evolution
+```
+
+MCP: `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `get_decision_evolution`
+
+### Retrieval Intelligence (Context before AI work)
+
+Read-only delivery of decisions, constraints, evolution, state, and activity.
+
+```bash
+contorium context build --task "…"
+contorium context reindex
+contorium inspect
+contorium explain database
+```
+
+MCP: `prepare_execution_context` · `get_project_context` · `explain_context`  
+IDE: Project Context Ready · Copy for AI
 
 ---
 

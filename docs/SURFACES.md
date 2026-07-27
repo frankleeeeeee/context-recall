@@ -34,6 +34,8 @@
 | **Review / Lifecycle** | Explore → Review Queue · Knowledge Health | `contorium review` · `contorium lifecycle` | `get_review_queue` · `get_knowledge_health` |
 | **Next** | Home · Suggested actions | `contorium next` | `get_next_actions` |
 | **Transfer** | Home · Transfer ▼ | `contorium transfer --mode=…` | `transfer_project` |
+| **Decision Evolution** | Home · **Decision Review** (Detect / Review / Accept) | `contorium decisions pending\|detect\|accept\|evolution` | `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `get_decision_evolution` |
+| **Retrieval** | Home · **Project Context Ready** · Copy for AI | `contorium context …` · `contorium inspect` · `contorium explain` | `prepare_execution_context` · `get_project_context` · `explain_context` |
 
 ---
 

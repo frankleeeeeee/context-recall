@@ -45,6 +45,13 @@ const PREFERRED = new Set([
   'get_handoff_injection_status',
   'confirm_handoff_injection',
   'skip_handoff_injection',
+  'inspect_pending_decisions',
+  'commit_decision',
+  'get_decision_evolution',
+  'run_decision_evolution',
+  'prepare_execution_context',
+  'get_project_context',
+  'explain_context',
 ]);
 
 const ARG_OVERRIDES = {
@@ -117,7 +124,23 @@ const ARG_OVERRIDES = {
   export_decision_provenance: { refresh_cycle: false },
   export_governance_context: { refresh_cycle: false },
   confirm_handoff_injection: { format: 'compact' },
+  prepare_execution_context: {
+    task: 'modify database migration',
+    intent: 'modify',
+  },
+  get_project_context: {
+    task: 'project background for database',
+    intent: 'explain',
+    mode: 'context',
+  },
+  explain_context: {
+    task: 'why database context was retrieved',
+    intent: 'explain',
+  },
 };
+
+/** Must never be exposed on MCP (index maintenance is CLI-only). */
+const FORBIDDEN_TOOLS = new Set(['rebuild_decision_index']);
 
 /** Tools that routinely exceed 60s on large workspaces. */
 const SLOW_TIMEOUT_MS = new Set([
@@ -240,6 +263,14 @@ async function main() {
     console.error('[verify-mcp-tools] MISSING preferred tools:', missingPreferred.join(', '));
   }
 
+  const forbiddenPresent = [...FORBIDDEN_TOOLS].filter((n) => tools.some((t) => t.name === n));
+  if (forbiddenPresent.length) {
+    console.error(
+      '[verify-mcp-tools] FORBIDDEN tools still exposed:',
+      forbiddenPresent.join(', '),
+    );
+  }
+
   if (preferOnly) {
     tools = tools.filter((t) => PREFERRED.has(t.name));
     console.log(`[verify-mcp-tools] --prefer-only → ${tools.length} tools`);
@@ -316,7 +347,9 @@ async function main() {
     console.log('\nserver stderr (tail):\n' + stderrTail);
   }
 
-  process.exit(failed.length > 0 || missingPreferred.length > 0 ? 1 : 0);
+  process.exit(
+    failed.length > 0 || missingPreferred.length > 0 || forbiddenPresent.length > 0 ? 1 : 0,
+  );
 }
 
 main().catch((err) => {

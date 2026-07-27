@@ -14,10 +14,12 @@ import { validateAndTrackChange } from '../governance/changeTracker.js';
 import type {
   ControlAnalyzeResult,
   ControlCheckResult,
+  ControlDecisionEvolutionResult,
   ControlExecuteInput,
   ControlExecuteResult,
   ControlGovernanceResult,
   ControlIntentResult,
+  ControlRetrievalResult,
   ControlSurfaceContext,
 } from './types.js';
 import type { PreActionCheckInput } from '../governance/types.js';
@@ -125,6 +127,122 @@ export class ContoriumControlSurface {
         governance_ready: true,
       },
     };
+  }
+
+  /** Detect project-state transitions and enqueue pending decisions. */
+  async detectTransition(opts?: {
+    sessionId?: string;
+    force?: boolean;
+  }): Promise<ControlDecisionEvolutionResult> {
+    const {
+      runDecisionEvolutionDetect,
+      publishGitWorkingTreeChanges,
+    } = await import('../intelligence/decision-evolution/index.js');
+    if (this.source === 'cli' || this.source === 'mcp') {
+      await publishGitWorkingTreeChanges(this.workspaceRoot, this.source).catch(() => undefined);
+    }
+    const result = await runDecisionEvolutionDetect(this.workspaceRoot, {
+      source: this.source,
+      sessionId: opts?.sessionId,
+      force: opts?.force,
+    });
+    return { ...this.ctx(), loop: 'detect_transition', result };
+  }
+
+  /**
+   * Create / refresh Decision Review queue (Candidate → Pending).
+   * Runs detect when empty so createReview is not list-only.
+   */
+  async createReview(): Promise<ControlDecisionEvolutionResult> {
+    const {
+      createDecisionReview,
+      inspectPendingDecisions,
+      runDecisionEvolutionDetect,
+    } = await import('../intelligence/decision-evolution/index.js');
+    let listed = await inspectPendingDecisions(this.workspaceRoot, 'waiting_review');
+    if (!listed.count) {
+      await runDecisionEvolutionDetect(this.workspaceRoot, {
+        source: this.source,
+        force: false,
+      });
+      listed = await inspectPendingDecisions(this.workspaceRoot, 'waiting_review');
+    }
+    const result = await createDecisionReview(this.workspaceRoot);
+    return {
+      ...this.ctx(),
+      loop: 'create_review',
+      result: { ...result, count: listed.count, pending: listed.pending },
+    };
+  }
+
+  /** Human-confirmed Accept Decision into ADR history. */
+  async commitDecision(input: {
+    pending_id: string;
+    decision?: string;
+    why?: string;
+    alternatives?: string[];
+    tradeoffs?: string[];
+    impact?: string[];
+  }): Promise<ControlDecisionEvolutionResult> {
+    const { acceptDecision } = await import('../intelligence/decision-evolution/index.js');
+    const result = await acceptDecision(this.workspaceRoot, {
+      ...input,
+      source: this.source,
+    });
+    await refreshProjectCognitive(this.workspaceRoot).catch(() => undefined);
+    return { ...this.ctx(), loop: 'commit_decision', result };
+  }
+
+  /** Decline a pending decision (human). */
+  async ignoreDecision(pendingId: string): Promise<ControlDecisionEvolutionResult> {
+    const { ignoreDecision } = await import('../intelligence/decision-evolution/index.js');
+    const result = await ignoreDecision(this.workspaceRoot, pendingId);
+    return { ...this.ctx(), loop: 'create_review', result: { ignored: !!result, pending: result } };
+  }
+
+  /** Read Decision Evolution Graph + waiting pending overlay. */
+  async evolveDecision(): Promise<ControlDecisionEvolutionResult> {
+    const { getDecisionEvolution } = await import('../intelligence/decision-evolution/index.js');
+    const result = await getDecisionEvolution(this.workspaceRoot);
+    return { ...this.ctx(), loop: 'evolve_decision', result };
+  }
+
+  /**
+   * Retrieval Intelligence — prepare minimal correct context for current AI task.
+   * Does not modify decisions; read-only packaging.
+   */
+  async prepareContext(input?: {
+    text?: string;
+    files?: string[];
+    intent?: string;
+    mode?: string;
+    budget?: number;
+  }): Promise<ControlRetrievalResult> {
+    const { retrieveContext } = await import('../intelligence/retrieval/index.js');
+    const result = await retrieveContext(this.workspaceRoot, {
+      source: this.source,
+      mode: (input?.mode as
+        | 'context'
+        | 'handoff'
+        | 'intelligence'
+        | 'history'
+        | 'execution'
+        | undefined) ?? 'execution',
+      intent: (input?.intent as
+        | 'modify'
+        | 'debug'
+        | 'explain'
+        | 'design'
+        | 'review'
+        | 'unknown'
+        | undefined) ?? 'modify',
+      taskContext: {
+        text: input?.text,
+        files: input?.files,
+      },
+      budget: input?.budget,
+    });
+    return { ...this.ctx(), loop: 'prepare_context', result };
   }
 }
 

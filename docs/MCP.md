@@ -6,15 +6,19 @@ stdio MCP server — **PIL Runtime** for Claude Code, Cursor Agent, OpenAI Codex
 
 ---
 
-## PIL Runtime Contract (v3.0)
+## PIL Runtime Contract (v3.0 + v1.3.1 modules)
 
 | Group | Tools |
 |-------|-------|
 | **Inspect** | `inspect_state`, `inspect_intent`, `inspect_decision`, `inspect_timeline`, `inspect_graph`, `inspect_confidence`, `inspect_impact`, `inspect_evolution`, `inspect_provenance`, `inspect_health`, `inspect_why` |
 | **Transfer** | `transfer_project` (`mode`: context \| intelligence \| story \| essence \| handoff); legacy: `transfer_context` / `transfer_intelligence` / `transfer_handoff` |
 | **Capture** | `capture_focus`, `capture_note`, `capture_decision` |
+| **Decision Evolution** | `run_decision_evolution`, `inspect_pending_decisions`, `commit_decision`, `ignore_pending_decision`, `get_decision_evolution` |
+| **Retrieval** | `prepare_execution_context`, `get_project_context`, `explain_context` |
 
-CLI mirror: `contorium inspect …` · `contorium transfer …` · `contorium capture …`
+CLI mirror: `contorium inspect …` · `contorium transfer …` · `contorium capture …` · `contorium decisions …` · `contorium context …`
+
+> **v1.3.1:** Agents must call `prepare_execution_context` before architecture-sensitive edits. `commit_decision` requires explicit `user_confirmed`. Index rebuild is CLI-only (`contorium context reindex`).
 
 ---
 
@@ -65,10 +69,12 @@ See [AI_LAYER.md](./AI_LAYER.md).
 | **Capture** | `capture_focus` · `capture_note` · `capture_decision` |
 | **CIL Ask** | `ask_project` · `get_suggested_questions` |
 | **Lifecycle** | `get_knowledge_health` · `get_review_queue` · `set_decision_lifecycle_meta` |
+| **Decision Evolution** | `run_decision_evolution` · `inspect_pending_decisions` · `commit_decision` · `get_decision_evolution` |
+| **Retrieval** | `prepare_execution_context` · `get_project_context` · `explain_context` |
 | **AI Layer** | `get_ai_status` · `test_ai_connection` |
 | **New chat** | `get_handoff_injection_status` → `confirm_handoff_injection` / `skip_handoff_injection` |
-| **Governance** | `inspect_cognition_ready` → `derive_decision_provenance` → `synthesize_context_payload` (**SLOW** — see [MCP_TOOL_CALLABILITY.md](./MCP_TOOL_CALLABILITY.md)) |
-| **Verify tools** | `npm run test:mcp-tools:prefer` · full: `npm run test:mcp-tools` · report: [MCP_TOOL_CALLABILITY.md](./MCP_TOOL_CALLABILITY.md) |
+| **Governance** | `inspect_cognition_ready` → `derive_decision_provenance` → `synthesize_context_payload` (**SLOW** — call sparingly) |
+| **Verify tools** | `npm run test:mcp-tools:prefer` · full: `npm run test:mcp-tools` |
 | **Remove** | Host-specific: see [Uninstall](#uninstall--disable) |
 
 ---
@@ -383,7 +389,7 @@ Invoke tools in the browser; set `CONTORIUM_WORKSPACE` in the Inspector environm
 | `get_decision_log` | **DECISION log** — append-only decision records |
 | `get_stability_index` | [Legacy] same as `get_confidence_index` |
 
-See [PIL_RUNTIME.md](./PIL_RUNTIME.md) · [MCP tool callability](./MCP_TOOL_CALLABILITY.md).
+See [PIL_RUNTIME.md](./PIL_RUNTIME.md).
 
 `get_project_change`, `get_project_graph`, `get_project_knowledge_graph`, `get_project_graph_snapshot`, `get_workspace_context`, `get_project_snapshot`, `get_project_state`, `get_project_intelligence`, `get_intent_graph`, `get_active_intents`, `get_state_conflicts`, `store_memory`, `search_memory`, `get_memory`, and others remain available for backward compatibility.
 
@@ -392,7 +398,7 @@ See [PIL_RUNTIME.md](./PIL_RUNTIME.md) · [MCP tool callability](./MCP_TOOL_CALL
 ## Decision Provenance tools (advanced / slow)
 
 Single decision pipeline shared with IDE and CLI. Artifacts persist under `.contora/governance/`.  
-These tools can take **1–3 minutes** on large workspaces — prefer `ask_project` / `inspect_*` / `get_knowledge_health` for ordinary questions. Call **at most one** derive cycle per turn (aliases share the same handler). See [MCP_TOOL_CALLABILITY.md](./MCP_TOOL_CALLABILITY.md).
+These tools can take **1–3 minutes** on large workspaces — prefer `ask_project` / `inspect_*` / `get_knowledge_health` for ordinary questions. Call **at most one** derive cycle per turn (aliases share the same handler). Re-verify with `npm run test:mcp-tools:prefer`.
 
 | Tool | Purpose | IDE equivalent | CLI equivalent |
 |------|---------|----------------|----------------|
@@ -608,4 +614,5 @@ contorium-mcp bootstrap --workspace E:/your-project
 - [CLI](./CLI.md)
 - [IDE Extension](./IDE_EXTENSION.md)
 - [Knowledge Lifecycle](./LIFECYCLE.md)
-- [MCP tool callability](./MCP_TOOL_CALLABILITY.md)
+- [Decision Evolution](./DECISION_EVOLUTION.md)
+- [Retrieval Intelligence](./RETRIEVAL.md)

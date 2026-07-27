@@ -6,7 +6,9 @@ Requires: VS Code / Cursor **1.85+**, **folder workspace**
 
 The IDE is a **peer PIL Runtime** with MCP and CLI: sidebar UI, workspace scanning, `.contora/` artifacts, **Capture / Transfer**, governance UI, and runtime dashboard bootstrap.
 
-- [PIL Runtime Guide](./PIL_RUNTIME.md) · [MCP](./MCP.md) · [CLI](./CLI.md) · [Install](./INSTALL.md)
+**v1.3.1** home panels: **Project Context Ready** (Retrieval) · **Decision Review** (Detect / Review / Accept) · compact Decision Health · Ask chips (Why / History / Architecture / Evolution).
+
+- [PIL Runtime Guide](./PIL_RUNTIME.md) · [MCP](./MCP.md) · [CLI](./CLI.md) · [Install](./INSTALL.md) · [Decision Evolution](./DECISION_EVOLUTION.md) · [Retrieval](./RETRIEVAL.md)
 
 ---
 
@@ -15,11 +17,13 @@ The IDE is a **peer PIL Runtime** with MCP and CLI: sidebar UI, workspace scanni
 | Group | Sidebar / commands |
 |-------|---------------------|
 | **Capture** | Current focus · Capture note · Capture decision |
-| **Transfer** | **Transfer Context** · **Transfer Intelligence** |
+| **Retrieval** | **Project Context Ready** · Refresh · **Copy for AI** |
+| **Decision Evolution** | **Decision Review** · Detect · Review · Accept / Edit / Ignore |
+| **Transfer** | **Transfer Context** · **Transfer Intelligence** (also under Context Ready) |
 | **Inspect** | Project state · Intent graph · Knowledge graph · Governance panels |
 | **Governance** | Review Change · View Rules · Edit Direction · Smart/Diff inject |
 
-MCP equivalents: `capture_*` · `transfer_*` · `inspect_*`
+MCP equivalents: `capture_*` · `prepare_execution_context` / `get_project_context` · Decision Evolution tools · `transfer_*` · `inspect_*`
 
 ---
 
@@ -29,8 +33,10 @@ MCP equivalents: `capture_*` · `transfer_*` · `inspect_*`
 |-------|--------|
 | **Install (VSIX)** | `npm run vsix` → **Install from VSIX** → **Developer: Reload Window** |
 | **Install (dev)** | `npm install && npm run compile` → **F5** → open project folder |
-| **Verify** | Activity bar **Contorium** → sidebar shows Current focus + Transfer buttons |
+| **Verify** | Activity bar **Contorium** → Focus · Project Context Ready · Decision Review · Ask |
 | **Capture** | Set **Current focus** · **Capture note** · **Capture decision** |
+| **Context** | **Refresh** context · **Copy for AI** |
+| **Decision Review** | **Detect** · select pending · Accept / Edit / Ignore |
 | **Transfer** | **Transfer Context** (default) · **Transfer Intelligence** (full) |
 | **Dashboard** | Auto Cognitive State TUI in terminal after workspace open |
 | **Governance** | Review Change · View Rules · Edit Direction |
@@ -73,8 +79,10 @@ Search **Contorium**, publisher **franklee-dev**, then Reload Window.
 1. **Contorium** icon appears in the activity bar  
 2. **File → Open Folder** (not single file only)  
 3. Sidebar shows:
-   - Current focus input
-   - **Copy AI-ready context** button
+   - Current focus
+   - **Project Context Ready** (Refresh · Copy for AI · Transfer)
+   - **Decision Review**
+   - Ask Project  
    - Workspace snapshot / Git sections  
 
 If the sidebar stays blank, see [Troubleshooting](#troubleshooting).

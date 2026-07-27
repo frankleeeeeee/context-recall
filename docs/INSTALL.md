@@ -23,6 +23,8 @@ Contorium is the **AI Project Intelligence Layer** for AI-assisted development. 
 | Capability | Description |
 |------------|-------------|
 | **PIL Core** | Capture → Structure → Preserve → Retrieve → Transfer |
+| **Decision Evolution (v1.3.1)** | Detect → Review → Accept Decision → Evolution graph |
+| **Retrieval Intelligence (v1.3.1)** | Minimum correct context before AI work (`context` / `prepare_execution_context`) |
 | **Inspect / Transfer / Capture** | Aligned capability groups across IDE, MCP, CLI (v3.0) |
 | **Persistent project memory** | Task, focus, graphs, decisions survive sessions and tool switches |
 | **Transfer Context / Intelligence / Handoff** | Tiered exports for AI continuity |

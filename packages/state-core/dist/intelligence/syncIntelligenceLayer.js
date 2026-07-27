@@ -47,4 +47,7 @@ async function syncIntelligenceLayer(workspaceRoot, writer, mode = 'merged') {
     await (0, projectIntelligenceSync_js_1.syncProjectIntelligenceRepository)(workspaceRoot, writer, mode, prevIdentity).catch(() => undefined);
     const { syncCognitiveInteractionLayer } = await Promise.resolve().then(() => __importStar(require('../cil/kernel.js')));
     await syncCognitiveInteractionLayer(workspaceRoot, writer).catch(() => undefined);
+    // Decision Evolution: refresh project-state fingerprint; enqueue pending only on scored transitions.
+    const { runDecisionEvolutionDetect } = await Promise.resolve().then(() => __importStar(require('./decision-evolution/index.js')));
+    await runDecisionEvolutionDetect(workspaceRoot, { source: writer }).catch(() => undefined);
 }

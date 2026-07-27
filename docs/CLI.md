@@ -2,7 +2,9 @@
 
 The CLI is a **peer PIL Runtime** with IDE and MCP, sharing `@contora/state-core` and `.contora/`.
 
-- [PIL Runtime Guide](./PIL_RUNTIME.md) · [INSTALL](./INSTALL.md) · [README](../README.md) · [Overview](./OVERVIEW.md) · [Dashboard](./DASHBOARD.md)
+**v1.3.1** CLI highlights: `contorium decisions …` (Decision Evolution) and `contorium context …` / `contorium inspect` / `contorium explain` (Retrieval Intelligence).
+
+- [PIL Runtime Guide](./PIL_RUNTIME.md) · [INSTALL](./INSTALL.md) · [README](../README.md) · [Overview](./OVERVIEW.md) · [Dashboard](./DASHBOARD.md) · [Decision Evolution](./DECISION_EVOLUTION.md) · [Retrieval](./RETRIEVAL.md)
 
 ---
 
@@ -48,6 +50,8 @@ Legacy aliases: `snapshot copy` → `transfer context` · `export intelligence` 
 | **Init** | `npx contorium init [path]` |
 | **Refresh** | `npx contorium sync [path]` |
 | **Knowledge Lifecycle** | `contorium lifecycle` · `contorium review` · `contorium lifecycle owner\|verify <id>` |
+| **Decision Evolution** | `contorium decisions detect\|pending\|review\|accept\|ignore\|evolution` |
+| **Retrieval** | `contorium context build\|inspect\|explain\|search\|reindex` · `contorium inspect` · `contorium explain <topic>` |
 | **Bootstrap** | `npx contorium bootstrap [path] [--source ide\|mcp\|cli]` |
 | **Dashboard** | Automatic after bootstrap — Cognitive State TUI (see [DASHBOARD.md](./DASHBOARD.md)) |
 | **Decision derive** | `npx contorium decision derive [path]` |

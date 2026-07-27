@@ -11,11 +11,14 @@ import { bootstrapContoriumRuntime } from './runtime/bootstrap.js';
 import { copyToClipboard } from './handoff/clipboard.js';
 import { cmdGovernance } from './governance/commands.js';
 import { cmdDecision } from './decision/commands.js';
+import { cmdDecisionEvolution, isDecisionEvolutionSub } from './decision/evolutionCommands.js';
 import { cmdCognition } from './cognition/commands.js';
 import { cmdCheckAction, cmdControl, cmdGetGovernance, cmdUpdateProjectIntent, } from './control/commands.js';
 import { cmdPil } from './pil/commands.js';
 import { cmdCil } from './cil/commands.js';
 import { cmdAi } from './ai/commands.js';
+import { cmdContext } from './context/commands.js';
+import { cmdProjectExplain, cmdProjectInspect, isPilInspectTarget, } from './intelligence/commands.js';
 const USAGE = `Contorium — Project memory & decision health
 
 Git remembers what changed. Contorium remembers why.
@@ -25,10 +28,12 @@ Core:
   contorium why <decision-id>
   contorium health · contorium timeline · contorium history
   contorium review · contorium lifecycle
+  contorium decisions pending|detect|commit|ignore|evolution
   contorium capture <focus|note|decision> …
-
-PIL / transfer (shared with IDE & MCP):
-  contorium inspect <state|intent|decision|timeline|…>
+  contorium inspect [path]              Project Intelligence status (git status)
+  contorium explain <topic> [path]    Why / evolution / constraints for a domain
+  contorium inspect state|intent|…      PIL inspect targets
+  contorium context build|inspect|explain|search
   contorium transfer [--mode=context|intelligence|story|essence|handoff]
 
 AI Layer (optional explanations — default off):
@@ -64,7 +69,7 @@ function workspaceArg() {
             }
         }
     }
-    const pilGroups = ['inspect', 'transfer', 'capture'];
+    const pilGroups = ['inspect', 'transfer', 'capture', 'context'];
     if (cmd && pilGroups.includes(cmd)) {
         rest = rest.slice(1);
     }
@@ -584,7 +589,22 @@ async function main() {
                 await cmdCil(root, 'lifecycle');
                 return;
             }
+            if (!topic || topic.startsWith('--') || !isPilInspectTarget(topic)) {
+                await cmdProjectInspect(root);
+                return;
+            }
             await cmdPil(root, 'inspect');
+            return;
+        }
+        case 'explain': {
+            const topic = process.argv[3];
+            if (!topic || topic.startsWith('--') || isPathLike(topic)) {
+                console.error('Usage: contorium explain <topic> [path] [--json]');
+                console.error('Example: contorium explain database');
+                process.exitCode = 1;
+                return;
+            }
+            await cmdProjectExplain(root, topic);
             return;
         }
         case 'why':
@@ -602,9 +622,21 @@ async function main() {
         case 'history':
             await cmdCil(root, 'history');
             return;
-        case 'decisions':
-            await cmdCil(root, 'decisions');
+        case 'decisions': {
+            const sub = process.argv[3];
+            if (isDecisionEvolutionSub(sub)) {
+                await cmdDecisionEvolution(root, sub);
+            }
+            else {
+                await cmdCil(root, 'decisions');
+            }
             return;
+        }
+        case 'context': {
+            const sub = process.argv[3] ?? 'help';
+            await cmdContext(root, sub);
+            return;
+        }
         case 'journey':
             await cmdCil(root, 'journey');
             return;
